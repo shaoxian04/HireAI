@@ -19,7 +19,16 @@ import java.util.TreeMap;
  * (spec S10); null when there is none. It never affects Offer coverage of the Template terms: the
  * Offer's own AI Review flag is checked when the booking adds it.
  */
-public record Contract(TemplateRef template, Map<String, ParameterValue> params, AiReviewTerms aiReview) {
+public record Contract(TemplateRef template, Map<String, ParameterValue> params, AiReviewTerms aiReview,
+                       AcceptancePolicy policy) {
+    public Contract(TemplateRef template, Map<String, ParameterValue> params, AiReviewTerms aiReview) {
+        this(template, params, aiReview, null);
+    }
+
+    public Contract withPolicy(AcceptancePolicy effective) {
+        return new Contract(template, params, aiReview, effective);
+    }
+
 
     public Contract {
         if (template == null) {
@@ -38,6 +47,6 @@ public record Contract(TemplateRef template, Map<String, ParameterValue> params,
 
     /** This Contract with {@code terms} as its AI Review. */
     public Contract withAiReview(AiReviewTerms terms) {
-        return new Contract(template, params, terms);
+        return new Contract(template, params, terms, policy);
     }
 }

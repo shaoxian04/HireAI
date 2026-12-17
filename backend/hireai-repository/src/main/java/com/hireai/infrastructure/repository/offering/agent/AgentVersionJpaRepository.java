@@ -40,7 +40,7 @@ public interface AgentVersionJpaRepository extends JpaRepository<AgentVersionDO,
                    v.webhook_url         AS webhook_url,
                    v.max_execution_seconds AS max_execution_seconds,
                    a.reputation_score    AS reputation_score,
-                   v.output_spec         AS output_spec,
+                   agent_delivery(v.default_contract, v.delivery_description)         AS output_spec,
                    v.offer               AS offer,
             """ + MatchCandidateSql.LOAD_COLUMNS + MatchCandidateSql.ELIGIBLE_FROM + """
               AND v.price <= :maxPrice
@@ -65,7 +65,7 @@ public interface AgentVersionJpaRepository extends JpaRepository<AgentVersionDO,
                    v.webhook_url         AS webhook_url,
                    v.max_execution_seconds AS max_execution_seconds,
                    a.reputation_score    AS reputation_score,
-                   v.output_spec         AS output_spec,
+                   agent_delivery(v.default_contract, v.delivery_description)         AS output_spec,
                    v.offer               AS offer,
                    v.max_concurrent      AS max_concurrent,
                    (SELECT COUNT(*) FROM tasks t

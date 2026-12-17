@@ -5,13 +5,8 @@ import { formatNumber, refOf, type TemplatesState } from "@/components/Acceptanc
 import { errorFor, type FormError } from "@/lib/formErrors";
 import type { ContractDTO, ContractValue, TemplateDTO, TemplateParameterDTO } from "@/lib/types";
 
-/**
- * The submit form's "Output terms" (#91): which Template the result is delivered under and the
- * parameters the Client wants held to. The shortlist then lists only agents whose Offer covers them,
- * and booking freezes them as the task's Contract. Leaving it on "the agent's own terms" sends no
- * Contract, so the booked agent's own terms apply, as before.
- */
 interface Props {
+  builder?: boolean;
   templates: TemplatesState;
   value: ContractDTO | null;
   onChange: (next: ContractDTO | null) => void;
@@ -26,7 +21,7 @@ export function withoutParameter(contract: ContractDTO, parameter: string): Cont
   return { ...contract, params };
 }
 
-export function ContractTermsField({ templates, value, onChange, error = null }: Props) {
+export function ContractTermsField({ templates, value, onChange, builder = false, error = null }: Props) {
   if (templates.status === "loading") {
     return (
       <div role="status" className="space-y-1.5">
@@ -41,8 +36,7 @@ export function ContractTermsField({ templates, value, onChange, error = null }:
       <div className="space-y-1.5">
         <p className="text-sm font-medium text-fg">Output terms</p>
         <p className="rounded-md border border-amber/30 bg-amber/10 px-3 py-2 text-xs text-fg">
-          Couldn&apos;t load the output terms right now. You can still search: the agent you book works
-          under its own terms.
+          Couldn&apos;t load output terms. You can still plan from the brief.
         </p>
       </div>
     );
@@ -55,12 +49,12 @@ export function ContractTermsField({ templates, value, onChange, error = null }:
   return (
     <div className="space-y-3">
       <Field
-        label="Output terms"
+        label={builder ? "Default output" : "Output terms"}
         htmlFor="output-terms"
         hint={
-          template
-            ? "Only agents whose offer accepts these terms are shown, and booking holds the agent to them. Leave a term empty to accept whatever the agent offers."
-            : "Optional. Choose how the result is delivered to see only agents that accept your terms. Otherwise the agent you book works under its own."
+          builder ? "The offer must cover all default values." : template
+            ? "Set any required values. We’ll check the brief for conflicts."
+            : "Leave this on automatic to infer the output type and checks from your description."
         }
       >
         <Select
@@ -71,7 +65,7 @@ export function ContractTermsField({ templates, value, onChange, error = null }:
             onChange(next ? { template: next.key, version: next.version, params: {} } : null);
           }}
         >
-          <option value="">The agent&apos;s own terms</option>
+          <option value="" disabled={builder}>{builder ? "Choose an output type" : "Choose from my brief"}</option>
           {active.map((t) => (
             <option key={refOf(t.key, t.version)} value={refOf(t.key, t.version)}>
               {t.title}

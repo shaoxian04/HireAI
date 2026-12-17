@@ -79,12 +79,15 @@ The platform-curated catalogue of Acceptance Checks a Contract may use, each wit
 _Avoid_: rules engine, validators
 
 **Requirement extraction**:
-Turning a Task's description into Contract terms: an LLM proposes, for each requirement, the Check Library entry it means and its values, and the platform keeps a proposal only if it fits the Template exactly. What does not fit is an **unmapped requirement**: still part of the brief, but checked by no automatic check. A description-only submit adopts the result; a Client who sends its own Contract gets no extraction.
+The platform interprets every new brief, including one accompanied by a Contract. A model proposes a Template and requirement mappings. The platform validates the proposals against the Check Library, reconciles explicit terms and stops a conflicting booking before funding.
 _Avoid_: parsing, auto-contract
 
 **Finding**:
 A fact about the Task's *input* noticed while accepting it — a duplicate invoice, a source document that does not add up, a supplier missing from the buyer's records. Reported to the client; it never changes what the Agent is paid.
 _Avoid_: error, violation, exception (none of these are the Agent's fault)
+
+**Acceptance plan**
+The record of how each identified requirement will be assessed and which requirements have no check. It explains the frozen Contract and does not create additional payment conditions. See [planning](docs/details/programmatic-channel.md#4a-requirement-extraction-and-the-two-open-submit-modes).
 
 **AI Review**:
 An optional, client-paid acceptance step in which a model judges the criteria code cannot check. Chosen and priced at submission, never switched on mid-task. For a human client it is a pre-review report; for a machine client it decides settlement.

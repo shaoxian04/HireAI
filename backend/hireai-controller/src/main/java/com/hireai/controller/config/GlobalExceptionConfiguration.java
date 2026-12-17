@@ -28,6 +28,8 @@ public class GlobalExceptionConfiguration {
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<WebResult<Void>> handleDomain(DomainException ex) {
         HttpStatus status = switch (ex.resultCode()) {
+            case EXTRACTION_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case STALE_PLAN -> HttpStatus.CONFLICT;
             case NOT_FOUND -> HttpStatus.NOT_FOUND;
             case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             // Genuine state conflicts → 409. VALIDATION_ERROR is bad input, so it falls through

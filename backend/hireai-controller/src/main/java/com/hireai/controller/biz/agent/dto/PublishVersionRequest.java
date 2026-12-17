@@ -1,5 +1,6 @@
 package com.hireai.controller.biz.agent.dto;
 
+import com.hireai.controller.biz.acceptance.dto.ContractRequest;
 import com.hireai.controller.biz.acceptance.dto.OfferRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -33,11 +34,13 @@ public record PublishVersionRequest(
          * Optional edited Offer for the new version (ADR 0009): the Template versions it accepts and the
          * range of each parameter. Omitted, the current version's Offer carries over. Its price is {@code price}.
          */
-        @Valid OfferRequest offer) {
+        @Valid OfferRequest offer,
+        @Valid ContractRequest defaultContract,
+        @Size(max = 5000) String deliveryDescription) {
 
     /** Keeping the current Offer. */
     public PublishVersionRequest(BigDecimal price, int maxExecutionSeconds, List<String> capabilityCategories,
                                  String suggestedCategory) {
-        this(price, maxExecutionSeconds, capabilityCategories, suggestedCategory, null);
+        this(price, maxExecutionSeconds, capabilityCategories, suggestedCategory, null, null, null);
     }
 }

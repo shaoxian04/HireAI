@@ -19,9 +19,14 @@ public class AiReviewConfig {
             @Value("${hireai.ai-review.fee-per-criterion:0.10}") BigDecimal feePerCriterion,
             @Value("${hireai.ai-review.media-multiplier:2}") BigDecimal mediaMultiplier,
             @Value("${hireai.ai-review.max-fee-share:0.10}") BigDecimal maxFeeShare,
-            @Value("${hireai.ai-review.max-criteria:5}") int maxCriteria) {
+            @Value("${hireai.ai-review.max-criteria:5}") int maxCriteria,
+            @Value("${hireai.ai-review.size.characters:4000}") long characters,
+            @Value("${hireai.ai-review.size.bytes:1048576}") long bytes,
+            @Value("${hireai.ai-review.size.pixels:1048576}") long pixels,
+            @Value("${hireai.ai-review.size.large-multiplier:2}") BigDecimal multiplier,
+            @Value("${hireai.ai-review.size.unknown-large:false}") boolean unknownLarge) {
         return new AiReviewPolicy(Money.of(baseFee), Money.of(feePerCriterion), mediaMultiplier, maxFeeShare,
-                maxCriteria);
+                maxCriteria, new AiReviewPolicy.SizeBands(characters, bytes, pixels, multiplier, unknownLarge));
     }
 
     @Bean

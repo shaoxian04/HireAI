@@ -5,6 +5,17 @@ import { InspectionReport } from "./InspectionReport";
 const spec = { format: "JSON", schema: null, acceptanceCriteria: "A non-empty summary field" } as never;
 
 describe("InspectionReport", () => {
+  it("does not deny purchased criteria when the legacy prose field is empty", () => {
+    render(<InspectionReport
+      report={{ verdict: "PASS", checks: [] }}
+      spec={{ format: "TEXT", schema: "", acceptanceCriteria: "" }}
+      contract={{ template: "text_basic", version: 1, params: {}, aiReview: { criteria: ["Friendly"], fee: 0.2 } }}
+      awaitingYou
+    />);
+    expect(screen.queryByText(/sets no acceptance criteria/i)).toBeNull();
+    expect(screen.queryByText(/that one is yours to judge/i)).toBeNull();
+  });
+
   it("lists each automated check in plain words and hands acceptance to the client", () => {
     render(
       <InspectionReport

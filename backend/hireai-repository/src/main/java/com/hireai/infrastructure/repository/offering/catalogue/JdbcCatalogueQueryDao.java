@@ -101,7 +101,7 @@ public class JdbcCatalogueQueryDao implements CatalogueQueryPort {
                        p.tagline, p.logo_url, p.cover_url, p.is_featured,
                        p.description, p.sample_output, p.gallery_urls,
                        v.capability_categories, v.price, v.max_execution_seconds,
-                       v.output_spec::text AS output_spec_json, v.offer::text AS offer_json,
+                       agent_delivery(v.default_contract, v.delivery_description)::text AS output_spec_json, v.offer::text AS offer_json,
                        r.rating_avg, COALESCE(r.rating_count, 0) AS rating_count,
                        COALESCE(s.request_count, 0) AS request_count,
                        COALESCE(s.completed_count, 0) AS completed_count,

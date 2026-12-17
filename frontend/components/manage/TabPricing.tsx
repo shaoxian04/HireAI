@@ -17,6 +17,8 @@ import {
   type OfferDraft,
 } from "@/components/OfferEditor";
 import { Skeleton } from "@/components/ui";
+import { ContractTermsField } from "@/components/ContractTermsField";
+import { ContractPanel } from "@/components/AcceptanceTerms";
 import { ContractTerms } from "@/components/ContractTerms";
 import { MAX_EXECUTION_HINT, MAX_EXECUTION_SECONDS } from "@/lib/agentLimits";
 
@@ -35,7 +37,11 @@ export function TabPricing({ agentId, agent, onAgentChange }: Props) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const own = ownContractOf(ver.outputSpec);
+  const [terms, setTerms] = useState(ver.defaultContract);
+  const [policy, setPolicy] = useState(ver.offer?.acceptsPolicyOverrides ?? false);
+  const own = terms ? { ref: terms.template + "@" + terms.version,
+    params: Object.fromEntries(Object.entries(terms.params).filter((e): e is [string,string] => typeof e[1] === "string")) }
+    : ownContractOf(ver.outputSpec);
   const [draft, setDraft] = useState<OfferDraft | null>(null);
   const [showProblems, setShowProblems] = useState(false);
   const [acceptsAiReview, setAcceptsAiReview] = useState(ver.offer?.acceptsAiReview ?? false);
@@ -50,6 +56,8 @@ export function TabPricing({ agentId, agent, onAgentChange }: Props) {
   }
 
   function stopEditing() {
+    setTerms(ver.defaultContract);
+    setPolicy(ver.offer?.acceptsPolicyOverrides ?? false);
     setDraft(null);
     setShowProblems(false);
     setError(null);
@@ -89,10 +97,14 @@ export function TabPricing({ agentId, agent, onAgentChange }: Props) {
           maxExecutionSeconds: maxExec,
           capabilityCategories: categories,
           ...(suggestedCategory.trim() ? { suggestedCategory: suggestedCategory.trim() } : {}),
-          ...(draft ? { offer: { terms: offerTermsFromDraft(draft, templateList), acceptsAiReview } } : {}),
+          ...(draft ? { defaultContract: terms, offer: { terms: offerTermsFromDraft(draft, templateList), acceptsAiReview,
+            ...(policy || ver.offer?.acceptsPolicyOverrides ? { acceptsPolicyOverrides: policy } : {}),
+            strictestInspectionLevel: ver.offer?.strictestInspectionLevel } } : {}),
         }),
       });
       onAgentChange(updated);
+      setTerms(updated.currentVersion.defaultContract);
+      setPolicy(updated.currentVersion.offer?.acceptsPolicyOverrides ?? false);
       setDraft(null);
       setShowProblems(false);
       setSaved(true);
@@ -109,14 +121,13 @@ export function TabPricing({ agentId, agent, onAgentChange }: Props) {
       <section aria-labelledby="contract-terms-h" className="docket overflow-hidden">
         <div className="px-5 pb-3 pt-5">
           <h3 id="contract-terms-h" className="eyebrow">
-            Output contract
+            Default delivery
           </h3>
           <p className="mt-1 text-sm text-muted">
-            Fixed when the agent was registered. Every booking adopts it, and validation and disputes are
-            judged against it, so it can&apos;t be changed on a published agent.
+            Edit the offer to change the default for a new version. Existing bookings keep their terms.
           </p>
         </div>
-        <ContractTerms spec={ver.outputSpec} />
+        {ver.defaultContract ? <div className="p-4"><ContractPanel contract={ver.defaultContract} /></div> : <ContractTerms spec={ver.outputSpec} />}
       </section>
 
       <section aria-labelledby="offer-h" className="docket overflow-hidden">
@@ -164,7 +175,15 @@ export function TabPricing({ agentId, agent, onAgentChange }: Props) {
                 </p>
               )}
               {templates.status === "ready" && (
-                <OfferEditor templates={templateList} value={draft} own={own} problems={problems} onChange={setDraft} />
+                <><ContractTermsField builder templates={templates} value={terms ?? null} onChange={next => {
+                  if (!next) return;
+                  setTerms(next);
+                  const ref = next.template + "@" + next.version;
+                  setDraft(old => ({ ...old, [ref]: old?.[ref] ?? {} }));
+                }} />
+                <label className="flex gap-2 text-sm"><input type="checkbox" checked={policy} onChange={e => setPolicy(e.target.checked)} />
+                  Accept custom windows, rework limits and fee caps</label>
+                <OfferEditor templates={templateList} value={draft} own={own} problems={problems} onChange={setDraft} /></>
               )}
               <label className="flex items-start gap-3 rounded-lg border border-line bg-surface px-4 py-3">
                 <input

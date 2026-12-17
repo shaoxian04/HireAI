@@ -1,5 +1,6 @@
 package com.hireai.application.biz.task;
 
+import com.hireai.application.biz.acceptance.extraction.PlanInput;
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -10,7 +11,14 @@ import java.util.UUID;
  * SecurityContext (Invariant #5).
  */
 public record SubmitContext(UUID ownerId, String idempotencyKey, UUID apiKeyId,
-                            BigDecimal spendCap, BigDecimal dailySpendCap) {
+                            BigDecimal spendCap, BigDecimal dailySpendCap, PlanInput.Options options) {
+    public SubmitContext(UUID ownerId, String key, UUID apiKeyId, BigDecimal spendCap, BigDecimal dailyCap) {
+        this(ownerId, key, apiKeyId, spendCap, dailyCap, PlanInput.Options.EMPTY);
+    }
+
+    public SubmitContext withOptions(PlanInput.Options selected) {
+        return new SubmitContext(ownerId, idempotencyKey, apiKeyId, spendCap, dailySpendCap, selected);
+    }
 
     public boolean hasIdempotencyKey() {
         return idempotencyKey != null && !idempotencyKey.isBlank();

@@ -151,10 +151,13 @@ public class TaskReadAppServiceImpl implements TaskReadAppService {
         // Only the Items still awaiting a result: all of them on first dispatch; on a sampled Task's
         // whole-Task rework (spec S8, D19), the ones not yet settled or on their own rejection path; on a
         // per-Item rework (spec S5), the rejected ones, each with the checks its last result failed.
-        return taskItemRepository.findByTaskId(taskId).awaitingResult().stream()
+        var awaiting = taskItemRepository.findByTaskId(taskId).awaitingResult();
+        if (awaiting.isEmpty()) return List.of();
+        int maxReworks = reworkPolicy.forContract(taskRepository.findById(taskId).map(TaskModel::contract).orElse(null)).maxReworks();
+        return awaiting.stream()
                 .map(item -> new DispatchItem(item.itemNo(), item.input(), item.id(), item.sourceSnapshotId(), null,
                         item.failingChecks().isEmpty() ? null : new ReworkRequest(item.reworks(),
-                                reworkPolicy.maxReworks(), item.failingChecks().stream()
+                                maxReworks, item.failingChecks().stream()
                                 .map(c -> new ReworkRequest.FailedCheck(c.rule(), c.detail())).toList())))
                 .toList();
     }

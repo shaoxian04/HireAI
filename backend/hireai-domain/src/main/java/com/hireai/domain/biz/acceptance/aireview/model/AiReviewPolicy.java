@@ -1,5 +1,7 @@
 package com.hireai.domain.biz.acceptance.aireview.model;
 
+import com.hireai.domain.biz.acceptance.contract.model.ParameterValue;
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
 import com.hireai.domain.biz.acceptance.template.enums.OutputShape;
 import com.hireai.domain.shared.model.Money;
 import com.hireai.utility.exception.DomainException;
@@ -18,7 +20,52 @@ import java.util.List;
  * the work than the work is worth.
  */
 public record AiReviewPolicy(Money baseFee, Money perCriterionFee, BigDecimal mediaMultiplier,
-                             BigDecimal maxFeeShare, int maxCriteria) {
+                             BigDecimal maxFeeShare, int maxCriteria, SizeBands bands) {
+    public record SizeBands(long characters, long bytes, long pixels, BigDecimal largeMultiplier,
+                            boolean unknownLarge) {
+        public SizeBands {
+            if (characters < 1 || bytes < 1 || pixels < 1 || largeMultiplier.compareTo(BigDecimal.ONE) < 0)
+                throw new IllegalArgumentException("Invalid AI Review size bands");
+        }
+    }
+
+    public AiReviewPolicy(Money base, Money per, BigDecimal media, BigDecimal share, int max) {
+        this(base, per, media, share, max, new SizeBands(4000, 1048576, 1048576, new BigDecimal("2"), false));
+    }
+
+    public AiReviewQuote quote(OutputShape shape, Contract terms, int count, Money price, boolean accepts) {
+        BigDecimal size = number(terms, "max_length");
+        long threshold = bands.characters();
+        String basis = "CHARACTERS";
+        if (number(terms, "max_bytes") != null) {
+            size = number(terms, "max_bytes");
+            threshold = bands.bytes();
+            basis = "BYTES";
+        } else if (number(terms, "width") != null && number(terms, "height") != null) {
+            size = number(terms, "width").multiply(number(terms, "height"));
+            threshold = bands.pixels();
+            basis = "PIXELS";
+        }
+        boolean large = size == null ? bands.unknownLarge() : size.compareTo(BigDecimal.valueOf(threshold)) > 0;
+        Money fee = count == 0 ? Money.ZERO : feeFor(shape, count);
+        if (large) fee = fee.percentage(bands.largeMultiplier());
+        BigDecimal share = terms.policy() == null || terms.policy().reviewCap() == null
+                ? maxFeeShare : terms.policy().reviewCap().min(maxFeeShare);
+        Money cap = Money.of(price.value().multiply(share).setScale(2, RoundingMode.DOWN));
+        String reason = count < 1 ? "Add an observable criterion to buy AI Review."
+                : count > maxCriteria ? "AI Review takes at most " + maxCriteria + " criteria"
+                : refusal(fee, cap, accepts);
+        if (accepts && count > 0 && count <= maxCriteria && fee.isGreaterThan(cap))
+            reason = "AI Review would cost " + fee + ", more than " + share.movePointRight(2).stripTrailingZeros()
+                    .toPlainString() + "% of the Item price (" + cap + ")";
+        return new AiReviewQuote(fee, cap, reason == null, reason, size == null ? "UNKNOWN" : basis,
+                size, large ? "LARGE" : "STANDARD");
+    }
+
+    private static BigDecimal number(Contract terms, String key) {
+        return terms.params().get(key) instanceof ParameterValue.Number n ? n.value() : null;
+    }
+
 
     public AiReviewPolicy {
         if (baseFee == null || baseFee.isNegative() || perCriterionFee == null || perCriterionFee.isNegative()

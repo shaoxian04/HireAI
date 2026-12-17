@@ -1,5 +1,6 @@
 package com.hireai.controller.biz.task.dto;
 
+import com.hireai.controller.biz.acceptance.dto.ContractDraftDTO;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import com.hireai.controller.biz.acceptance.dto.VersionFallbackDTO;
@@ -22,7 +23,12 @@ import java.util.List;
 public record MatchPreviewDTO(List<AgentOptionDTO> shortlist, List<AgentOptionDTO> nearMisses,
                               boolean noCloseMatch,
                               @JsonInclude(JsonInclude.Include.NON_NULL) NoMatchDTO noMatch,
-                              @JsonInclude(JsonInclude.Include.NON_NULL) VersionFallbackDTO fallback) {
+                              @JsonInclude(JsonInclude.Include.NON_NULL) VersionFallbackDTO fallback,
+                              @JsonInclude(JsonInclude.Include.NON_NULL) ContractDraftDTO plan) {
+    public MatchPreviewDTO withPlan(ContractDraftDTO planned) {
+        return new MatchPreviewDTO(shortlist, nearMisses, noCloseMatch, noMatch, fallback, planned);
+    }
+
 
     public record NoMatchDTO(String summary, List<ExclusionDTO> exclusions, List<SuggestionDTO> suggestions) {
     }

@@ -1,5 +1,6 @@
 package com.hireai.controller.biz.agent;
 
+import com.hireai.controller.biz.acceptance.converter.ContractRequest2ModelConverter;
 import com.hireai.application.biz.offering.agent.AgentReadAppService;
 import com.hireai.application.biz.offering.agent.AgentStorefrontAppService;
 import com.hireai.application.biz.offering.agent.AgentWriteAppService;
@@ -83,16 +84,21 @@ public class AgentController extends BaseController {
     public WebResult<RegisteredAgentDTO> register(@Valid @RequestBody RegisterAgentRequest request) {
         UUID ownerId = currentUser.currentUserId();
         RegisterAgentRequest.OutputSpecRequest specRequest = request.outputSpec();
+        if (specRequest == null ? request.defaultContract() == null || request.offer() == null
+                : request.defaultContract() != null || request.offer() != null) {
+            throw new DomainException(ResultCode.VALIDATION_ERROR, "Supply defaultContract and offer together");
+        }
         AgentRegisterInfo info = new AgentRegisterInfo(
                 ownerId,
                 request.name(),
-                new OutputSpec(specRequest.format(), specRequest.schema(), specRequest.acceptanceCriteria()),
+                specRequest == null ? null : new OutputSpec(specRequest.format(), specRequest.schema(), specRequest.acceptanceCriteria()),
                 request.capabilityCategories(),
                 request.webhookUrl(),
                 request.maxExecutionSeconds(),
                 request.price(),
                 request.maxConcurrent() == null ? defaultMaxConcurrent : request.maxConcurrent(),
-                request.suggestedCategory());
+                request.suggestedCategory(), ContractRequest2ModelConverter.toModel(request.defaultContract()),
+                OfferRequest2ModelConverter.toModel(request.offer()), request.deliveryDescription());
         AgentRegistration registration = writeAppService.register(info);
         AgentDTO dto = toDTO(readAppService.getForOwner(registration.agentId(), ownerId));
         return ok(new RegisteredAgentDTO(dto, registration.signingSecret()));
@@ -145,7 +151,8 @@ public class AgentController extends BaseController {
         AgentModel updated = writeAppService.publishNewVersion(agentId, ownerId,
                 new PublishVersionInfo(request.price(), request.maxExecutionSeconds(),
                         request.capabilityCategories(), request.suggestedCategory(),
-                        OfferRequest2ModelConverter.toModel(request.offer())));
+                        OfferRequest2ModelConverter.toModel(request.offer()),
+                        ContractRequest2ModelConverter.toModel(request.defaultContract()), request.deliveryDescription()));
         return ok(toDTO(updated));
     }
 

@@ -172,10 +172,12 @@ class ReceiptBodyAssembler {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("Contract JSON did not parse", e);
         }
-        return map("template", contract.template().toString(),
+        Map<String, Object> signed = map("template", contract.template().toString(),
                 "templateKey", contract.template().key(),
                 "templateVersion", contract.template().version(),
                 "sha256", Sha256.hex(JsonCanonicalizer.canonicalize(tree)));
+        if (contract.policy() != null) signed.put("policy", ((Map<?, ?>) tree).get("policy"));
+        return signed;
     }
 
     private Map<String, Object> delivery(TaskResultModel result) {

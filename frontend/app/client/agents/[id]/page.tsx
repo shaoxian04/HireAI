@@ -7,6 +7,7 @@ import { api, ApiError } from "@/lib/api";
 import { RoleGuard } from "@/components/RoleGuard";
 import { AppShell } from "@/components/AppShell";
 import { Monogram } from "@/components/AgentCard";
+import { ContractPanel } from "@/components/AcceptanceTerms";
 import { ContractTerms } from "@/components/ContractTerms";
 import { OfferPanel } from "@/components/AcceptanceTerms";
 import { BottomBar } from "@/components/BottomBar";
@@ -100,12 +101,13 @@ function Storefront() {
 
           <section className="docket overflow-hidden">
             <div className="px-5 py-4">
-              <h2 className="eyebrow">Output contract</h2>
+              <h2 className="eyebrow">Default delivery</h2>
               <p className="mt-1 text-sm text-muted">
-                Booking this agent binds your task to this contract. Validation and any dispute are judged against it.
+                Your brief determines the final checks. Review them before booking.
               </p>
             </div>
             <div className="docket-tear" />
+            {profile.defaultContract && <div className="px-5 pb-4"><ContractPanel contract={profile.defaultContract} /></div>}
             <ContractTerms spec={spec} />
           </section>
 

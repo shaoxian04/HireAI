@@ -8,11 +8,13 @@ import { AppShell } from "@/components/AppShell";
 import { Button, Field, Input, SkeletonRows, Textarea } from "@/components/ui";
 import { ContractTerms } from "@/components/ContractTerms";
 import { errorFor, toFormError, useFocusOnFieldError, validateForm, type FormError } from "@/lib/formErrors";
-import type { AgentProfileDTO, DirectBookRequest, TaskDTO } from "@/lib/types";
+import type { AgentProfileDTO, DirectBookRequest } from "@/lib/types";
 import { directBookSignature, useIdempotencyKey } from "@/lib/useIdempotencyKey";
+import { useBookingAttempt } from "@/components/BookingRecovery";
 import { PageHeader } from "@/components/PageHeader";
-import { AiReviewOption, filledCriteria } from "@/components/AiReviewOption";
-import type { AiReviewQuoteDTO } from "@/lib/types";
+import { AdvancedTerms, PlanSummary, ReviewEditor, usePlan } from "@/components/AcceptancePlan";
+import { useTemplates } from "@/components/AcceptanceTerms";
+import type { ContractDTO } from "@/lib/types";
 import { EngagementDocuments, type DocumentSelection } from "@/components/EngagementDocuments";
 import { invoiceContract, invoiceTerm, offersBusinessValid, type InvoiceExpectation } from "@/lib/invoice";
 
@@ -21,16 +23,15 @@ import { invoiceContract, invoiceTerm, offersBusinessValid, type InvoiceExpectat
 function BookingForm() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const attempt = useBookingAttempt();
 
   const [profile, setProfile] = useState<AgentProfileDTO | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  // AI Review (spec S10): null while off; the quote is the fee to freeze, null until priced and offered.
-  const [aiCriteria, setAiCriteria] = useState<string[] | null>(null);
-  const [aiQuote, setAiQuote] = useState<AiReviewQuoteDTO | null>(null);
-
+  const [contract, setContract] = useState<ContractDTO | null>(null);
+  const templates = useTemplates(true);
   const [error, setError] = useState<FormError | null>(null);
   // A field error clears the moment that field (or any other) is edited, so it never goes stale.
   const clearFieldError = () => setError((er) => (er?.field ? null : er));
@@ -45,11 +46,10 @@ function BookingForm() {
   // object that gets sent: retrying the same booking reuses one key (deduped server-side),
   // while an edited title or description starts a fresh one.
   const itemCount = documents.engagementId ? documents.sourceIds.length : 0;
-  const aiReview = aiCriteria ? filledCriteria(aiCriteria) : [];
   const strictAllowed = profile?.offer?.strictestInspectionLevel === "III";
   // Documents booked as invoices (#106) freeze the invoice Contract when the agent offers it.
   const invoice = itemCount > 0 && asInvoices && profile?.offer ? invoiceContract(profile.offer, expectation) : null;
-  const bookingBody: DirectBookRequest | null = profile
+  const base: DirectBookRequest | null = profile
     ? {
         title, description, budget: profile.card.price, agentId: id,
         // Documents become the Items, priced each at the agent's price, under the Engagement.
@@ -61,9 +61,11 @@ function BookingForm() {
               ...(invoice ? { contract: invoice } : {}),
             }
           : {}),
-        ...(aiCriteria ? { aiReview: { criteria: aiReview } } : {}),
+        ...(!invoice && contract ? { contract } : {}),
       }
     : null;
+  const planning = usePlan(base ?? {}, itemCount > 0);
+  const bookingBody = base && planning.ready ? { ...base, ...planning.request, planId: planning.plan!.planId } : null;
   const getIdempotencyKey = useIdempotencyKey(directBookSignature(bookingBody));
 
   useEffect(() => {
@@ -93,13 +95,8 @@ function BookingForm() {
 
   const { card } = profile;
   const bookErrors = { title: "Title", description: "Description" };
-  const fee = aiCriteria && aiQuote ? aiQuote.fee : 0;
-  // The price as the agent set it; price × documents for a batch; or, once an AI Review is priced, the
-  // platform's own total of price + fee (AI Review is not offered on a batch).
-  const total = itemCount > 0 ? String(Math.round(card.price * itemCount * 100) / 100)
-    : fee > 0 && aiQuote ? aiQuote.total.toFixed(2) : String(card.price);
-  // With AI Review on, book only once it is priced, offered and has a criterion to judge.
-  const aiReviewBlocks = aiCriteria !== null && (aiQuote === null || aiReview.length === 0);
+  const fee = planning.plan?.contract.aiReview?.fee ?? 0;
+  const total = String(Math.round((card.price * Math.max(itemCount, 1) + fee) * 100) / 100);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -109,24 +106,16 @@ function BookingForm() {
       setError(invalid);
       return;
     }
-    if (aiCriteria !== null && itemCount > 0) {
-      setError({ field: null, message: "AI Review is not offered on a batch of documents. Turn AI Review off, "
-        + "or untick the documents." });
-      return;
-    }
-    if (aiCriteria !== null && aiReview.length === 0) {
-      setError({ field: null, message: "Write at least one AI Review criterion, or turn AI Review off." });
+    if (!bookingBody) {
+      await planning.prepare();
       return;
     }
     setSubmitting(true);
     try {
-      const created = await api<TaskDTO>("/tasks/direct", {
-        method: "POST",
-        headers: { "Idempotency-Key": getIdempotencyKey() },
-        body: JSON.stringify(bookingBody),
-      });
+      const created = await attempt.send(bookingBody, getIdempotencyKey());
       router.push(`/client/tasks/${created.id}`);
     } catch (err) {
+      if (err instanceof ApiError && err.code === "STALE_PLAN") planning.reset();
       setError(toFormError(err, bookErrors, "Booking failed. Check your connection and try again."));
     } finally {
       setSubmitting(false);
@@ -135,20 +124,23 @@ function BookingForm() {
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
+      {attempt.recovery}
       <PageHeader
         back={{ href: `/client/agents/${id}`, label: "Agent details" }}
         title={`Book ${card.name}`}
-        description="Booking adopts this agent's output contract. Its price freezes in escrow when you submit, and comes back to you if the work fails it."
+        description="Describe the work, check the proposed terms and review the price before booking."
       />
 
       <div className="docket overflow-hidden">
+        <details>
+          <summary className="cursor-pointer px-5 py-4 text-sm font-medium">Default delivery · {profile.outputSpec.format} · {card.price} cr</summary>
         <section aria-labelledby="contract-h">
           <div className="px-5 pb-3 pt-5">
             <h2 id="contract-h" className="eyebrow">
-              The contract you&apos;re adopting
+              Default delivery
             </h2>
             <p className="mt-1 text-sm text-muted">
-              The agent&apos;s result is validated against these terms before you see it.
+              Your brief can add checks within this agent’s offer.
             </p>
           </div>
           {invoice ? (
@@ -170,7 +162,7 @@ function BookingForm() {
                 <dt className="text-xs text-dim">When the figures don&apos;t add up</dt>
                 <dd className="text-fg">
                   {expectation === "business_valid" && offersBusinessValid(profile.offer)
-                    ? "The agent must correct them or report why; an unreported mismatch is refunded."
+                    ? "The agent must correct them or report why; an unreported mismatch goes back for correction before a refund."
                     : "The agent copies the document faithfully and the invoice comes to you to check, outside the sample."}
                 </dd>
               </div>
@@ -179,6 +171,7 @@ function BookingForm() {
             <ContractTerms spec={profile.outputSpec} />
           )}
         </section>
+        </details>
 
         <div className="docket-tear" />
 
@@ -208,16 +201,13 @@ function BookingForm() {
             />
           </Field>
 
-          <EngagementDocuments agentId={id} agentName={card.name} onChange={onDocumentsChange} />
-          <h2 className="eyebrow pt-2">Review</h2>
-          <AiReviewOption
-            agentId={id}
-            budget={card.price}
-            offerAccepts={profile.offer?.acceptsAiReview ?? false}
-            criteria={aiCriteria}
-            onChange={(c) => { setAiCriteria(c); clearFieldError(); }}
-            onQuote={setAiQuote}
-          />
+          <details>
+            <summary className="cursor-pointer text-sm font-medium">Attach confidential documents{itemCount ? " (" + itemCount + ")" : ""}</summary>
+            <div className="mt-3"><EngagementDocuments agentId={id} agentName={card.name} onChange={onDocumentsChange} /></div>
+          </details>
+          {!invoice && <AdvancedTerms templates={templates} value={contract} onChange={setContract} />}
+          <ReviewEditor key={JSON.stringify([title,description,contract?.template])} state={planning} disabled={itemCount ? "Document batches use sampling. Paid AI Review is unavailable."
+            : !profile.offer?.acceptsAiReview ? "This agent doesn’t offer paid AI Review." : undefined} />
 
           {itemCount > 0 && invoiceTerm(profile.offer) && (
             <fieldset className="space-y-3 rounded-lg border border-line bg-surface px-4 py-3">
@@ -249,7 +239,7 @@ function BookingForm() {
                         onChange={() => setExpectation("business_valid")} />
                       <span>
                         {"The figures must add up "}
-                        <span className="text-muted">(the agent reports why when they can&apos;t; if it doesn&apos;t, the invoice is refunded)</span>
+                        <span className="text-muted">(the agent reports why when they can&apos;t; otherwise the item goes back for correction)</span>
                       </span>
                     </label>
                   ) : (
@@ -278,7 +268,8 @@ function BookingForm() {
             </fieldset>
           )}
 
-          <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-sm">
+          <PlanSummary state={planning} price={card.price * Math.max(1, itemCount)} batch={itemCount > 0} />
+          {!planning.ready && <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-sm">
             <div className="bg-surface px-4 py-3">
               <dt className="text-xs text-dim">You&apos;ll pay</dt>
               <dd className="display tabular mt-0.5 text-2xl text-accent">{`${total} cr`}</dd>
@@ -295,9 +286,10 @@ function BookingForm() {
               <dt className="text-xs text-dim">Agent must deliver within</dt>
               <dd className="display tabular mt-0.5 text-2xl">{card.maxExecutionSeconds}s</dd>
             </div>
-          </dl>
+          </dl>}
+          {planning.ready && <p className="text-sm text-muted">Delivery within {card.maxExecutionSeconds}s · {card.price} cr per result{fee > 0 && " + " + fee.toFixed(2) + " cr review fee"}</p>}
           <p className="text-xs text-dim">
-            The price is fixed by the agent and frozen in escrow, not charged, until you accept the result.
+            The delivery price stays in escrow until settlement. A completed AI Review is charged separately.
             {itemCount > 0 && " With documents, each one is an Item that is paid, or refunded, on its own."}
           </p>
 
@@ -309,8 +301,8 @@ function BookingForm() {
               {error.message}
             </p>
           )}
-          <Button type="submit" disabled={submitting || aiReviewBlocks} className="w-full">
-            {submitting ? "Booking…" : `Book and freeze ${total} cr`}
+          <Button type="submit" disabled={submitting || planning.pending} className="w-full">
+            {submitting ? "Booking…" : planning.pending ? "Planning…" : !bookingBody ? "Preview booking" : `Book and freeze ${total} cr`}
           </Button>
         </form>
       </div>

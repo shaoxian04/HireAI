@@ -152,7 +152,7 @@ describe("agent registration — category list", () => {
     );
     renderPage();
     const group = await screen.findByRole("group", { name: /capability categories/i });
-    expect(screen.getAllByRole("checkbox").map((c) => c.closest("label")?.textContent)).toEqual([
+    expect(Array.from(group.querySelectorAll("input[type=checkbox]")).map((c) => c.closest("label")?.textContent)).toEqual([
       "Summarisation",
       "Translation",
       "Other",
@@ -164,6 +164,8 @@ describe("agent registration — category list", () => {
     fireEvent.change(screen.getByLabelText(/webhook/i), { target: { value: "https://a.example/run" } });
     fireEvent.click(screen.getByRole("button", { name: /register agent/i }));
     await waitFor(() => expect(captured).not.toBeNull());
+    expect(captured!.defaultContract).toBeDefined();
+    expect(captured!.offer).toBeDefined();
     expect(captured!.capabilityCategories).toEqual(["other"]);
     expect(captured!.suggestedCategory).toBe("Legal review");
   });

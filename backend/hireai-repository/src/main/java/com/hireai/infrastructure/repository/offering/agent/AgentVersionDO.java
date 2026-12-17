@@ -32,8 +32,14 @@ public class AgentVersionDO {
     private int versionNumber;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "output_spec", columnDefinition = "jsonb", nullable = false)
-    private String outputSpec;
+    @Column(name = "default_contract", columnDefinition = "jsonb", nullable = false)
+    private String defaultContract;
+
+    @Column(name = "delivery_description")
+    private String deliveryDescription;
+
+    @org.hibernate.annotations.Formula("agent_delivery(default_contract, delivery_description)")
+    private String delivery;
 
     /** The version's Offer (V39). A row inserted without one gets the output spec's equivalent from a trigger. */
     @JdbcTypeCode(SqlTypes.JSON)
@@ -65,14 +71,15 @@ public class AgentVersionDO {
     protected AgentVersionDO() {
     }
 
-    public AgentVersionDO(UUID id, UUID agentId, int versionNumber, String outputSpec, String offer,
+    public AgentVersionDO(UUID id, UUID agentId, int versionNumber, String defaultContract, String deliveryDescription, String offer,
                                  List<String> capabilityCategories, String webhookUrl,
                                  int maxExecutionSeconds, int maxConcurrent, BigDecimal price,
                                  String status, Instant gmtCreate) {
         this.id = id;
         this.agentId = agentId;
         this.versionNumber = versionNumber;
-        this.outputSpec = outputSpec;
+        this.defaultContract = defaultContract;
+        this.deliveryDescription = deliveryDescription;
         this.offer = offer;
         this.capabilityCategories = capabilityCategories;
         this.webhookUrl = webhookUrl;
@@ -86,7 +93,8 @@ public class AgentVersionDO {
     public UUID getId() { return id; }
     public UUID getAgentId() { return agentId; }
     public int getVersionNumber() { return versionNumber; }
-    public String getOutputSpec() { return outputSpec; }
+    public String getDefaultContract() { return defaultContract; }
+    public String getDelivery() { return delivery; }
     public String getOffer() { return offer; }
     public List<String> getCapabilityCategories() { return capabilityCategories; }
     public String getWebhookUrl() { return webhookUrl; }

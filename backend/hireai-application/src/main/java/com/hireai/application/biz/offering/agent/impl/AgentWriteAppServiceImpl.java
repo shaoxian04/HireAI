@@ -1,5 +1,9 @@
 package com.hireai.application.biz.offering.agent.impl;
 
+import com.hireai.domain.biz.acceptance.offer.model.Offer;
+import com.hireai.domain.biz.task.model.OutputSpec;
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
+import com.hireai.domain.biz.acceptance.coverage.service.impl.OfferCoverageDomainServiceImpl;
 import com.hireai.application.biz.offering.agent.AgentWriteAppService;
 import com.hireai.application.biz.acceptance.TemplateReadAppService;
 import com.hireai.application.port.webhook.WebhookUrlValidatorPort;
@@ -58,7 +62,10 @@ public class AgentWriteAppServiceImpl implements AgentWriteAppService {
     @Override
     public AgentRegistration register(AgentRegisterInfo registerInfo) {
         categoryRepository.load().requireAllKnown(registerInfo.capabilityCategories());
-        AgentModel agent = registerDomainService.register(registerInfo);
+        AgentRegisterInfo input = registerInfo.defaultContract() == null ? registerInfo
+                : registerInfo.withDelivery(delivery(registerInfo.defaultContract(), registerInfo.offer(),
+                        registerInfo.deliveryDescription()));
+        AgentModel agent = registerDomainService.register(input);
         templateReadAppService.requireValid(agent.currentVersion().offer());
         assertWebhookDeliverable(agent);
         Instant now = Instant.now();
@@ -108,7 +115,15 @@ public class AgentWriteAppServiceImpl implements AgentWriteAppService {
             templateReadAppService.requireValid(info.offer());
         }
         AgentModel updated = agent.publishNewVersion(Pricing.of(info.price()),
-                info.maxExecutionSeconds(), info.capabilityCategories(), info.offer());
+                info.maxExecutionSeconds(), info.capabilityCategories(), null);
+        var version = updated.currentVersion();
+        Contract terms = info.defaultContract() == null ? version.defaultContract() : info.defaultContract();
+        Offer offer = info.offer() == null ? version.offer() : info.offer();
+        String description = info.deliveryDescription() == null
+                ? version.outputSpec().acceptanceCriteria() : info.deliveryDescription();
+        if (info.offer() != null || info.defaultContract() != null || info.deliveryDescription() != null) {
+            updated = updated.declaring(version.declaring(terms, delivery(terms, offer, description), offer));
+        }
         Optional<CategorySuggestion> suggestion = CategorySuggestion.of(info.suggestedCategory(),
                 agentId, updated.currentVersion().id(), ownerId, Instant.now());
         agentRepository.publishNewVersion(updated);
@@ -116,9 +131,7 @@ public class AgentWriteAppServiceImpl implements AgentWriteAppService {
         log.info("Agent {} published version {} by owner {} (price={}, maxExec={}, offerEdited={})",
                 agentId, updated.currentVersion().versionNumber(), ownerId,
                 info.price(), info.maxExecutionSeconds(), info.offer() != null);
-        return agentRepository.findById(agentId)
-                .orElseThrow(() -> new DomainException(ResultCode.INTERNAL_ERROR,
-                        "Agent disappeared after publishing a version: " + agentId));
+        return updated;
     }
 
     @Override
@@ -146,6 +159,19 @@ public class AgentWriteAppServiceImpl implements AgentWriteAppService {
      * SSRF guard (Invariant #6): the webhook must be HTTPS and resolve only to public addresses.
      * A new version carries the URL over, so publishing re-checks it against today's DNS answer.
      */
+    private OutputSpec delivery(Contract terms, Offer offer, String description) {
+        templateReadAppService.requireValid(terms);
+        templateReadAppService.requireValid(offer);
+        var template = templateReadAppService.get(terms.template());
+        var coverage = new OfferCoverageDomainServiceImpl().coverage(template, terms, offer);
+        if (!coverage.covered() || terms.aiReview() != null || terms.policy() != null) {
+            throw new DomainException(ResultCode.VALIDATION_ERROR,
+                    "The Offer must keep " + terms.template() + " for direct bookings and accept the Agent's own "
+                            + String.join(", ", coverage.blockingParameters()));
+        }
+        return OutputSpec.describing(template.outputShape(), terms, description);
+    }
+
     private void assertWebhookDeliverable(AgentModel agent) {
         urlValidator.assertAgentWebhookDeliverable(agent.currentVersion().webhookUrl());
     }

@@ -1,5 +1,6 @@
 package com.hireai.application.biz.adjudication.dispute;
 
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
 import com.hireai.domain.biz.ledger.settlement.service.SettlementPolicy;
 import com.hireai.domain.shared.model.Money;
 import org.springframework.beans.factory.annotation.Value;
@@ -37,6 +38,13 @@ public class DisputeFeeSchedule {
     }
 
     /** The full (uncapped) arbitration cost. */
+    public BigDecimal capShare() { return capShare; }
+
+    public DisputeFeeSchedule forContract(Contract contract) {
+        return contract == null || contract.policy() == null ? this : new DisputeFeeSchedule(
+                arbitrationCost.value(), appealFee.value(), appealWindow, contract.policy().arbitrationCap());
+    }
+
     public Money arbitrationCost() { return arbitrationCost; }
 
     /** The full (uncapped) Appeal Fee. */

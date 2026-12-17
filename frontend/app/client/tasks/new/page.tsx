@@ -11,18 +11,10 @@ import { AppShell } from "@/components/AppShell";
 import { VersionFallbackNotice } from "@/components/VersionFallbackNotice";
 import { ShortlistPanel } from "@/components/ShortlistPanel";
 import { CategoryCombobox } from "@/components/CategoryCombobox";
-import { ContractTermsField, parameterLabel, withoutParameter } from "@/components/ContractTermsField";
+import { parameterLabel, withoutParameter } from "@/components/ContractTermsField";
 import { refOf, useTemplates } from "@/components/AcceptanceTerms";
 import { fetchMatchPreview } from "@/lib/rebook";
-import { BookingChecks } from "@/components/BookingChecks";
-import {
-  bookedExtraction,
-  draftKey,
-  draftRequest,
-  effectiveContract,
-  requirementFates,
-  type DraftState,
-} from "@/lib/extraction";
+import { AdvancedTerms, PlanSummary, ReviewEditor, usePlan } from "@/components/AcceptancePlan";
 import { DEADLINE_UNITS, toDeadlineSeconds, type DeadlineUnit } from "@/lib/deadline";
 import type {
   AgentOptionDTO,
@@ -38,6 +30,7 @@ import {
   useIdempotencyKey,
 } from "@/lib/useIdempotencyKey";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { useBookingAttempt } from "@/components/BookingRecovery";
 import { PageHeader } from "@/components/PageHeader";
 
 const DRAFT_KEY = "hireai.taskDraft";
@@ -54,6 +47,7 @@ interface Draft {
 
 function SubmitTask() {
   const router = useRouter();
+  const attempt = useBookingAttempt();
   // "Choose another agent" on a failed task opens this page with ?rebook=<taskId> (#79).
   const rebookId = useSearchParams().get("rebook");
   const [rebook, setRebook] = useState<RebookState>(rebookId ? { kind: "loading" } : { kind: "none" });
@@ -65,16 +59,18 @@ function SubmitTask() {
   const [deadline, setDeadline] = useState("");
   const [deadlineUnit, setDeadlineUnit] = useState<DeadlineUnit>("hours");
   const deadlineSeconds = toDeadlineSeconds(deadline, deadlineUnit);
-  // The output terms the shortlist must accept and the booking freezes (#91); null = the agent's own.
+  // The output terms the shortlist must accept and the booking freezes (#91); null enables inference.
   const [contract, setContract] = useState<ContractDTO | null>(null);
   const templates = useTemplates(true);
-  // Requirement extraction (#101): the draft made of the description before the search, which request
-  // it answered (so a re-search after a relax reuses it), and the terms the Client dropped since.
-  const [draft, setDraft] = useState<{ key: string; state: DraftState } | null>(null);
   const [dropped, setDropped] = useState<string[]>([]);
-  const terms = effectiveContract(draft?.state ?? null, contract, dropped);
-  const fates = requirementFates(draft?.state ?? null, terms, dropped);
-  const extraction = bookedExtraction(draft?.state ?? null, terms);
+  const base = { title, description, category, budget: Number(budget),
+    ...(typeof deadlineSeconds === "number" ? { deadlineSeconds } : {}),
+    ...(contract ? { contract } : {}), ...(dropped.length ? { removed: dropped } : {}) };
+  const planning = usePlan(base);
+  const terms = planning.plan?.contract;
+  const [bound, setBound] = useState<ContractDraftDTO | null>(null);
+  const [previewKey, setPreviewKey] = useState("");
+  const sequence = useRef(0);
   const contractTemplate =
     terms && templates.status === "ready" ? templates.byRef.get(refOf(terms.template, terms.version)) : undefined;
   const [preview, setPreview] = useState<MatchPreviewDTO | null>(null);
@@ -91,13 +87,9 @@ function SubmitTask() {
   // Built here rather than in onBook so the idempotency signature is derived from the very
   // object that gets sent: a retry of the *same* booking reuses one key (deduped server-side),
   // while editing a field or picking another agent starts a fresh one.
-  const bookingBody: DirectBookRequest | null = selected
-    ? {
-        title, description, budget: selected.price, agentId: selected.agentId, // the agent's price, not the typed budget
-        ...(typeof deadlineSeconds === "number" ? { deadlineSeconds } : {}),
-        ...(terms ? { contract: terms } : {}),
-        ...(extraction ? { extraction } : {}),
-      }
+  const validSearch = previewKey === planning.key && planning.ready;
+  const bookingBody: DirectBookRequest | null = selected && validSearch && bound
+    ? { ...base, ...planning.request, planId: bound.planId, budget: selected.price, agentId: selected.agentId }
     : null;
   const getIdempotencyKey = useIdempotencyKey(directBookSignature(bookingBody));
 
@@ -191,60 +183,70 @@ function SubmitTask() {
       setError({ field: "deadlineSeconds", message: "Enter the deadline as a whole number, up to 30 days, or leave it empty" });
       return;
     }
-    setLoading(true);
-    const key = draftKey(title, description, contract);
-    let state = draft?.key === key ? draft.state : null;
-    let relaxed = draft?.key === key ? dropped : [];
-    if (!state) {
-      setPhase("reading");
-      state = await extract();
-      relaxed = [];
-      setDraft({ key, state });
-      setDropped([]);
-    }
-    await search(budgetNum, effectiveContract(state, contract, relaxed));
+    await search({ ...base, ...planning.request });
   }
 
-  /** Extraction runs on the description before the search; any failure leaves the description unread. */
-  async function extract(): Promise<DraftState> {
-    try {
-      const result = await api<ContractDraftDTO>("/contracts/draft", {
-        method: "POST",
-        body: JSON.stringify(draftRequest(title, description, contract)),
-      });
-      return { kind: "ready", draft: result };
-    } catch {
-      return { kind: "unavailable" };
-    }
-  }
-
-  async function search(budgetNum: number, terms: ContractDTO | null) {
+  async function search(request: typeof base & typeof planning.request) {
+    const current = ++sequence.current;
     setLoading(true);
-    setPhase("searching");
+    setPreviewOpen(false);
+    setPreview(null);
+    setPhase("reading");
     try {
+      const draft = await planning.prepare(request);
+      if (!draft || draft.reviewReason || draft.conflicts?.length || current !== sequence.current) return;
+      setPhase("searching");
       const result = await fetchMatchPreview({
-        title, description, category, budget: budgetNum, exclude: excluded,
-        ...(typeof deadlineSeconds === "number" ? { deadlineSeconds } : {}),
-        ...(terms ? { contract: terms } : {}),
+        ...request, planId: draft.planId, exclude: excluded,
       });
+      if (current !== sequence.current) return;
+      setPreviewKey(JSON.stringify(request));
       setPreview(result);
       setPreviewOpen(true);
     } catch (err) {
       setError(toFormError(err, TASK_FIELDS, "Couldn't search for agents. Check your connection and try again."));
     } finally {
-      setLoading(false);
+      if (current === sequence.current) setLoading(false);
     }
   }
 
-  /** The Client chose a relax suggestion: drop that term and search again with the rest. */
   function onRelax(parameter: string) {
-    if (!terms) return;
     const own = contract && parameter in contract.params ? withoutParameter(contract, parameter) : contract;
-    const nowDropped = dropped.includes(parameter) ? dropped : [...dropped, parameter];
+    const removed = [...new Set([...dropped, parameter])];
     setContract(own);
-    setDropped(nowDropped);
+    setDropped(removed);
     setSelected(null);
-    void search(Number(budget), effectiveContract(draft?.state ?? null, own, nowDropped));
+    void search({ ...base, ...(own ? { contract: own } : {}), removed, fillUnset: true,
+      ...(planning.selection ? { aiReview: planning.selection } : {}) });
+  }
+
+  async function chooseAgent(option: AgentOptionDTO) {
+    if (!planning.plan) return;
+    setPreviewOpen(false);
+    setBound(null);
+    setLoading(true);
+    setError(null);
+    try {
+      const next = await api<ContractDraftDTO>("/contracts/draft", {
+        method: "POST",
+        body: JSON.stringify({ ...base, ...planning.request, planId: planning.plan.planId,
+          agentId: option.agentId, budget: option.price }),
+      });
+      if (next.versionId && next.versionId !== option.agentVersionId) {
+        setError({ field: null, message: "This agent has a new version. Find agents again to refresh the price." });
+        return;
+      }
+      if (next.reviewReason || next.conflicts?.length || !next.planId) {
+        setError({field:null, message:next.reviewReason || next.conflicts?.join(" ") || "Refresh your search."});
+        return;
+      }
+      setBound(next);
+      setSelected(option);
+    } catch (err) {
+      setError(toFormError(err, TASK_FIELDS, "Refresh your search and select this agent again."));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function onBook() {
@@ -252,28 +254,28 @@ function SubmitTask() {
     setError(null);
     setLoading(true);
     try {
-      const created = await api<TaskDTO>("/tasks/direct", {
-        method: "POST",
-        headers: { "Idempotency-Key": getIdempotencyKey() },
-        body: JSON.stringify(bookingBody),
-      });
+      const created = await attempt.send(bookingBody, getIdempotencyKey());
       if (typeof localStorage !== "undefined" && !rebookId)
         localStorage.removeItem(DRAFT_KEY);
       router.push(`/client/tasks/${created.id}`);
     } catch (err) {
+      if (err instanceof Error && "code" in err && err.code === "STALE_PLAN") planning.reset();
       setError(toFormError(err, TASK_FIELDS, "Booking failed. Check your connection and try again."));
       setLoading(false);
     }
   }
 
   const budgetValue = budget.trim() === "" ? 0 : Number(budget);
+  const fee = bound?.contract.aiReview?.fee ?? 0;
+  const freeze = bookingBody ? Math.round((bookingBody.budget + fee) * 100) / 100 : null;
 
   return (
     <div className="mx-auto max-w-xl space-y-6">
+      {attempt.recovery}
       <PageHeader
         back={{ href: "/client/tasks", label: "My tasks" }}
         title={rebookId ? "Choose another agent" : "Submit a task"}
-        description="Describe the task and find matching agents. Nothing is charged until you pick one; then that agent's price is frozen in escrow."
+        description="Find matching agents and check the full price. Credits move into escrow only when you confirm a booking."
       />
 
       <RebookNotice state={rebook} />
@@ -286,7 +288,7 @@ function SubmitTask() {
               <Input
                 id="title"
                 value={title}
-                onChange={(e) => { setTitle(e.target.value); clearFieldError(); }}
+                onChange={(e) => { setTitle(e.target.value); setDropped([]); clearFieldError(); }}
                 required
               />
             </Field>
@@ -299,7 +301,7 @@ function SubmitTask() {
               <Textarea
                 id="description"
                 value={description}
-                onChange={(e) => { setDescription(e.target.value); clearFieldError(); }}
+                onChange={(e) => { setDescription(e.target.value); setDropped([]); clearFieldError(); }}
                 rows={5}
                 required
               />
@@ -315,12 +317,12 @@ function SubmitTask() {
                 onChange={(v) => { setCategory(v); clearFieldError(); }}
               />
             </Field>
-            <ContractTermsField
-              templates={templates}
-              value={contract}
-              error={error}
-              onChange={(next) => { setContract(next); clearFieldError(); }}
-            />
+            <AdvancedTerms templates={templates} value={contract} onChange={next => {
+              setContract(next);
+              setDropped(old => next?.template === contract?.template ? old.filter(k => !(k in (next?.params ?? {}))) : []);
+              clearFieldError();
+            }} />
+            <ReviewEditor key={JSON.stringify([title,description,contract?.template])} state={planning} />
           </div>
           <div className="docket-tear" />
           <div className="space-y-4 bg-surface-2 p-6">
@@ -369,10 +371,10 @@ function SubmitTask() {
                 </Select>
               </div>
             </Field>
-            {available !== null && <EscrowPreview available={available} budget={budgetValue} />}
+            {available !== null && <EscrowPreview available={available} budget={budgetValue} freeze={freeze} />}
             <Button
               type="submit"
-              disabled={loading || !category}
+              disabled={loading || planning.pending || !category}
               className="w-full"
             >
               {loading ? (phase === "reading" ? "Reading your requirements…" : "Searching…") : "Find agents"}
@@ -390,7 +392,8 @@ function SubmitTask() {
         </p>
       )}
 
-      {preview && (
+      {!bookingBody && <PlanSummary state={planning} price={budgetValue} />}
+      {preview && validSearch && (
         <ShortlistPanel
           open={previewOpen && !selected}
           shortlist={preview.shortlist}
@@ -401,17 +404,14 @@ function SubmitTask() {
           onRelax={onRelax}
           fallback={preview.fallback ?? null}
           templateTitle={contractTemplate?.title}
-          termsExtracted={terms !== null && terms !== contract}
+          termsExtracted={!!terms && !contract}
           budget={budgetValue}
-          onSelect={(o) => {
-            setSelected(o);
-            setPreviewOpen(false);
-          }}
+          onSelect={chooseAgent}
           onClose={() => setPreviewOpen(false)}
         />
       )}
 
-      {preview && !selected && !previewOpen && (
+      {preview && validSearch && !selected && !previewOpen && (
         <Button
           variant="secondary"
           onClick={() => setPreviewOpen(true)}
@@ -422,22 +422,19 @@ function SubmitTask() {
         </Button>
       )}
 
-      {selected && (
+      {selected && bookingBody && (
         <Card>
           <p className="eyebrow mb-2">Confirm booking</p>
           <p className="text-sm text-muted">
-            You&apos;ll pay{" "}
-            <span className="font-semibold text-accent">
-              {selected.price} cr
-            </span>{" "}
-            to {selected.agentName}, frozen in escrow.
+            {selected.agentName} · {selected.price.toFixed(2)} cr for delivery
+            {fee > 0 && <> + {fee.toFixed(2)} cr for AI Review</>}.
             {selected.price > budgetValue && (
               <> This is above your {budgetValue} cr budget.</>
             )}
           </p>
           <p className="mt-1 text-sm text-muted">
             {!contractTemplate
-              ? "The agent works under its own output terms."
+              ? "The planned checks apply to this booking."
               : <>The agent is held to your output terms: {contractTemplate.title}.</>}
           </p>
           {contractTemplate && preview?.fallback && (
@@ -445,7 +442,7 @@ function SubmitTask() {
               <VersionFallbackNotice fallback={preview.fallback} templateTitle={contractTemplate.title} context="booking" />
             </div>
           )}
-          <BookingChecks contract={terms} own={contract} template={contractTemplate} draft={draft?.state ?? null} fates={fates} />
+          <div className="mt-4"><PlanSummary state={{ ...planning, plan: bound }} price={selected.price} /></div>
           <div className="mt-4 flex items-center gap-4">
             <Button onClick={onBook} disabled={loading}>
               {loading ? "Booking…" : "Confirm & book"}
@@ -468,9 +465,10 @@ function SubmitTask() {
  * What submitting would do to the client's money, as they set the budget: the wallet as a bar,
  * the share the budget would freeze, and a warning when the budget is more than they have.
  */
-function EscrowPreview({ available, budget }: { available: number; budget: number }) {
-  const over = budget > available;
-  const share = available > 0 ? Math.min(100, (budget / available) * 100) : 100;
+function EscrowPreview({ available, budget, freeze }: { available: number; budget: number; freeze: number | null }) {
+  const amount = freeze ?? budget;
+  const over = amount > available;
+  const share = available > 0 ? Math.min(100, (amount / available) * 100) : 100;
   return (
     <div className="space-y-2 rounded-lg border border-line bg-surface px-4 py-3">
       <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -482,8 +480,10 @@ function EscrowPreview({ available, budget }: { available: number; budget: numbe
       </div>
       <p className={`text-xs ${over ? "font-medium text-red" : "text-dim"}`}>
         {over
-          ? `A budget of ${budget} cr is more than you have available. Top up from My tasks, or lower the budget.`
-          : `Nothing is frozen yet. When you book, the agent's price (up to about ${budget} cr) moves from your wallet into escrow.`}
+          ? "This amount is more than you have available. Top up from My tasks or choose a lower price."
+          : freeze === null
+            ? "Nothing is frozen yet. The budget covers delivery. Optional review costs extra."
+            : `Nothing is frozen yet. Confirming will move ${freeze.toFixed(2)} cr into escrow.`}
       </p>
     </div>
   );

@@ -52,24 +52,18 @@ def _parse_contract(contract: dict | str | None) -> dict | None:
 
 async def submit_task(description: str, budget: float, category: str = "", agent_id: str = "",
                       contract: dict | str | None = None, title: str = "Task via MCP",
-                      deadline_seconds: int | None = None, schema: str = "") -> str:
-    """Submit a task to HireAI. Write what you need, including every requirement (length, format,
-    fields, size...), in `description`. Two modes:
-    1. Description only: HireAI reads the requirements in the description and maps those it can
-       check automatically onto a Contract, which is frozen as the task's acceptance terms.
-    2. Description + `contract`: the Contract is frozen exactly as given and nothing is read from the
-       description. A Contract is {"template": key, "version": n, "params": {...}}; get one from
-       draft_contract, edit it if needed, and pass it here. An invalid Contract is rejected with a 400.
-    The response carries the frozen `contract` and, in mode 1, `extraction`: each requirement found,
-    whether it was mapped to an automatic check, and why not when it was not.
-    If `agent_id` is given the task is direct-booked to that agent (with `contract`, the agent's
-    offer must cover it). Otherwise it is routed to the best-matching agent and `category` is
-    required: a slug from list_categories.
-    `deadline_seconds` (optional) is how soon the result is needed, counted from now: only agents that
-    can finish in time are picked (a direct booking of a slower agent is refused).
-    `schema` (mode 1 routed only, optional) asks for a JSON result conforming to this JSON Schema
-    object, checked before the task settles; an invalid schema is a 400 and nothing is charged. With a
-    `contract`, put the schema in its params instead (template custom_json)."""
+                      deadline_seconds: int | None = None, schema: str = "",
+                      items: list[str | dict] | None = None, ai_review: dict | None = None,
+                      engagement_id: str = "", plan_id: str = "", template: str = "",
+                      idempotency_key: str = "") -> str:
+    """Submit one paid task. Give a category for routing or agent_id for direct booking.
+    HireAI interprets the brief even with explicit contract {"template":"text_basic","version":1,
+    "params":{"max_length":500}}. Conflicts stop payment. Unverified conditions do not block payment.
+    Optional items are 1–1000 ordered strings, or {"sourceId":"...","input":"..."} under a direct
+    engagement_id. Budget is per item. Omit items for one result. Only then can you explicitly buy
+    decisive review with ai_review={"automatic":true,"maxFee":0.50} or {"criteria":["..."]}.
+    Reuse plan_id with identical inputs and idempotency_key on retries. deadline_seconds is relative.
+    Use schema for routed JSON or put the schema in contract.params for direct bookings."""
     try:
         parsed = _parse_contract(contract)
     except TypeError as exc:
@@ -77,45 +71,61 @@ async def submit_task(description: str, budget: float, category: str = "", agent
     if parsed is not None and schema:
         return ("Error: give `schema` or `contract`, not both. With a contract, put the schema in its "
                 'params: {"template": "custom_json", "version": 1, "params": {"schema": "..."}}.')
+    if agent_id and schema:
+        return "Error: use a custom_json contract for a direct schema."
+    options = dict(items=items, ai_review=ai_review, engagement_id=engagement_id,
+                   plan_id=plan_id, template=template, idempotency_key=idempotency_key)
+    options = {k: v for k, v in options.items() if v is not None and v != ""}
     client = _client()
     if agent_id:
+        if category:
+            options["category"] = category
         task = await client.submit_direct(title=title, description=description,
                                           budget=budget, agent_id=agent_id,
-                                          deadline_seconds=deadline_seconds, contract=parsed)
+                                          deadline_seconds=deadline_seconds, contract=parsed, **options)
     else:
         if not category:
             return "Error: `category` is required for a routed submit (or pass `agent_id` to direct-book an agent)."
         task = await client.submit_routed(title=title, description=description, category=category,
                                           budget=budget, schema=schema, contract=parsed,
-                                          deadline_seconds=deadline_seconds)
+                                          deadline_seconds=deadline_seconds, **options)
     out = {"task_id": task.get("id"), "status": task.get("status")}
-    for key in ("contract", "extraction"):
+    for key in ("contract", "extraction", "templateFallback", "items"):
         if task.get(key) is not None:
             out[key] = task[key]
     return json.dumps(out, default=str)
 
 
-async def draft_contract(description: str, template: str = "", title: str = "", schema: str = "") -> str:
-    """Preview the Contract HireAI would read from a task description, without submitting or charging
-    anything. Returns {contract, extraction}: the Contract (pass it, edited or not, as submit_task's
-    `contract`) and each requirement found, mapped to an automatic check or listed as unmapped with
-    the reason. `template` (optional) is the Template key to draft onto (e.g. image_generation),
-    using its current version; or give `schema` (a JSON Schema object) to draft a JSON result; with
-    neither, a text result. Give at most one of `template` and `schema`."""
+async def draft_contract(description: str, template: str = "", title: str = "", schema: str = "",
+                         category: str = "", budget: float | None = None, agent_id: str = "",
+                         contract: dict | None = None, items: list[str | dict] | None = None,
+                         engagement_id: str = "", ai_review: dict | None = None,
+                         deadline_seconds: int | None = None) -> str:
+    """Plan without charging. Include the same title, budget, category or agent_id and optional
+    terms as submit_task to reuse planId. ai_review={"automatic":true} previews decisive review.
+    Check conflicts, exclusions and quote before paying. A missing template enables inference."""
+    options = {key: value for key, value in dict(category=category, budget=budget, agent_id=agent_id,
+               contract=contract, items=items, engagement_id=engagement_id, ai_review=ai_review,
+               deadline_seconds=deadline_seconds).items() if value is not None and value != ""}
+    if not title and budget is not None:
+        title = "Task via MCP"
     draft = await _client().draft_contract(description=description, title=title,
-                                           template=template, schema=schema)
+                                           template=template, schema=schema, **options)
     return json.dumps(draft, indent=2, default=str)
 
 
 async def get_task_status(task_id: str) -> str:
     """Get the current status of a HireAI task (e.g. SUBMITTED, EXECUTING, RESOLVED, FAILED).
+    Includes available frozen terms, planned checks and ordered items.
     For a task that ended without a result, failure_reason says why (e.g. AGENT_UNREACHABLE,
     AGENT_BUSY, NO_ELIGIBLE_AGENT, EXECUTION_TIMEOUT, SPEC_VIOLATION); otherwise it is null. On
     NO_ELIGIBLE_AGENT (or while AWAITING_AGENT), failure_detail says what ruled the agents out.
     For a task waiting in PENDING_REVIEW for a human, review_reason says why (ANOMALY, UNDECIDED, or
     AI_REVIEW_UNAVAILABLE when a booked AI Review gave no usable verdict); otherwise it is null."""
     task = await _client().get_task(task_id)
-    return json.dumps({"task_id": task.get("id"), "status": task.get("status"),
+    details = {name: task[name] for name in ("contract", "extraction", "templateFallback", "items")
+               if task.get(name) is not None}
+    return json.dumps({"task_id": task.get("id"), "status": task.get("status"), **details,
                        "resolution": task.get("resolution"),
                        "failure_reason": task.get("failureReason"),
                        "failure_detail": task.get("failureDetail"),

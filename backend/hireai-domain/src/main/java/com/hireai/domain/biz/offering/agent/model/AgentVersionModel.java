@@ -32,6 +32,7 @@ public final class AgentVersionModel {
     private final int versionNumber;
     private final OutputSpec outputSpec;
     private final Offer offer;
+    private final Contract defaultContract;
     private final List<String> capabilityCategories;
     private final String webhookUrl;
     private final int maxExecutionSeconds;
@@ -45,7 +46,16 @@ public final class AgentVersionModel {
                              List<String> capabilityCategories, String webhookUrl,
                              int maxExecutionSeconds, int maxConcurrent, Pricing pricing,
                              AgentVersionStatus status, Instant createdAt) {
+        this(id, agentId, versionNumber, outputSpec, outputSpec.toContract(), offer, capabilityCategories,
+                webhookUrl, maxExecutionSeconds, maxConcurrent, pricing, status, createdAt);
+    }
+
+    public AgentVersionModel(UUID id, UUID agentId, int versionNumber, OutputSpec outputSpec, Contract defaultContract,
+                             Offer offer, List<String> capabilityCategories, String webhookUrl,
+                             int maxExecutionSeconds, int maxConcurrent, Pricing pricing,
+                             AgentVersionStatus status, Instant createdAt) {
         requirePresent(offer, "offer");
+        this.defaultContract = defaultContract;
         this.id = id;
         this.agentId = agentId;
         this.versionNumber = versionNumber;
@@ -147,10 +157,10 @@ public final class AgentVersionModel {
         requirePresent(pricing, "pricing");
         List<String> normalised = normaliseCategories(capabilityCategories);
         requireValidMaxExecutionSeconds(maxExecutionSeconds);
-        if (newOffer != null) {
+        if (newOffer != null && defaultContract.equals(outputSpec.toContract())) {
             requireAcceptsOwnContract(newOffer);
         }
-        return new AgentVersionModel(UUID.randomUUID(), agentId, versionNumber + 1, outputSpec,
+        return new AgentVersionModel(UUID.randomUUID(), agentId, versionNumber + 1, outputSpec, defaultContract,
                 newOffer == null ? offer : newOffer, normalised, webhookUrl, maxExecutionSeconds, maxConcurrent,
                 pricing, AgentVersionStatus.ACTIVE, Instant.now());
     }
@@ -218,6 +228,13 @@ public final class AgentVersionModel {
     public UUID agentId() { return agentId; }
     public int versionNumber() { return versionNumber; }
     public OutputSpec outputSpec() { return outputSpec; }
+    public Contract defaultContract() { return defaultContract; }
+
+    public AgentVersionModel declaring(Contract terms, OutputSpec delivery, Offer declared) {
+        return new AgentVersionModel(id, agentId, versionNumber, delivery, terms, declared, capabilityCategories,
+                webhookUrl, maxExecutionSeconds, maxConcurrent, pricing, status, createdAt);
+    }
+
     public Offer offer() { return offer; }
     public List<String> capabilityCategories() { return capabilityCategories; }
     public String webhookUrl() { return webhookUrl; }

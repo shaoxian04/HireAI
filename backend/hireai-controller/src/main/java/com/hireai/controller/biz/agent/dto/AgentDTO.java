@@ -30,6 +30,7 @@ public record AgentDTO(
             UUID id,
             int versionNumber,
             OutputSpecDTO outputSpec,
+            com.hireai.controller.biz.acceptance.dto.ContractDTO defaultContract,
             /** The version's Offer (ADR 0009): the Templates and ranges it accepts, at its price. */
             OfferDTO offer,
             List<String> capabilityCategories,

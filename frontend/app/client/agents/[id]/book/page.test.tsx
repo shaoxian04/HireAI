@@ -15,6 +15,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   localStorage.clear();
+  sessionStorage.clear();
 });
 afterAll(() => server.close());
 
@@ -42,6 +43,7 @@ async function submitOnce(keys: string[], status: number) {
     }),
   );
   fireEvent.click(screen.getByRole("button", { name: /book/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /book and freeze/i }));
   await waitFor(() => expect(keys.length).toBeGreaterThan(0));
 }
 
@@ -93,14 +95,16 @@ describe("book agent — idempotency", () => {
     renderPage();
     fireEvent.change(await screen.findByLabelText(/title/i), { target: { value: "Extract" } });
     fireEvent.change(screen.getByLabelText(/description/i), { target: { value: "the invoices" } });
+    fireEvent.click(screen.getByText(/attach confidential documents/i));
     fireEvent.click(await screen.findByLabelText("Send inv-1.pdf as an Item"));
 
     // One document is a one-Item Task (spec S3: 1..n Items): it is checked like a batch.
-    expect(screen.getByRole("button", { name: /book and freeze/i })).toHaveTextContent(/10 cr/);
+    expect(screen.getByText("10 cr")).toBeInTheDocument();
     expect(screen.getByText(/how the batch is checked/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText("Send inv-2.pdf as an Item"));
-    const book = screen.getByRole("button", { name: /book and freeze/i });
+    fireEvent.click(screen.getByRole("button", { name: /preview booking/i }));
+    const book = await screen.findByRole("button", { name: /book and freeze/i });
     expect(book).toHaveTextContent(/20 cr/); // 10 cr × 2
     fireEvent.click(book);
     await waitFor(() => expect(body).not.toBeNull());
@@ -120,6 +124,7 @@ describe("book agent — idempotency", () => {
 
     fireEvent.change(screen.getByLabelText(/title/i), { target: { value: "Summarise v2" } });
     fireEvent.click(screen.getByRole("button", { name: /book/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /book and freeze/i }));
     await waitFor(() => expect(keys).toHaveLength(2));
     expect(keys[1]).not.toBe(keys[0]);
   });

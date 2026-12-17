@@ -1,7 +1,9 @@
 package com.hireai.controller.biz.task.dto;
 
+import java.util.Set;
+import com.hireai.application.biz.acceptance.extraction.PlanInput;
+
 import com.hireai.controller.biz.acceptance.dto.ContractRequest;
-import com.hireai.controller.biz.acceptance.dto.ExtractionRequest;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.hireai.domain.biz.task.item.info.ItemInput;
@@ -38,10 +40,10 @@ public record DirectBookRequest(
         /** Optional (#91): the Contract to book under; only Agents whose Offer covers it qualify. */
         @Valid ContractRequest contract,
         /**
-         * Optional: the inputs of a multi-Item Task (spec S3), one per Item, 2 to 1000. With Items,
+         * Optional: the inputs of a multi-Item Task (spec S3), one per Item, 1 to 1000. With Items,
          * {@code budget} is the price of ONE Item and the Task freezes budget × the Item count.
          */
-        @Size(max = 1000, message = "items: a Task can hold at most 1000 Items")
+        @Size(min = 1, max = 1000, message = "items: a Task can hold at most 1000 Items")
         List<@Valid @NotNull(message = "items: an Item must not be null") ItemRequest> items,
         /**
          * Optional: book under your Engagement with this Agent (ADR 0010). Only then may an Item's input be
@@ -58,20 +60,30 @@ public record DirectBookRequest(
          * the Agent's Offer allows it. A stricter level samples more Items.
          */
         InspectionLevel inspectionLevel,
-        /**
-         * Optional, with {@code contract}: the extraction of the {@code POST /api/contracts/draft} the
-         * Client booked from, kept on the Task as the record of what each requirement became (which are
-         * checked automatically, which the Client judges). It must name the Contract's Template version.
-         */
-        @Valid ExtractionRequest extraction
+        @jakarta.validation.constraints.Null(message = "Use planId instead of sending an extraction")
+        @io.swagger.v3.oas.annotations.media.Schema(hidden = true) Object extraction,
+        @Size(max = 64) String template,
+        UUID planId, boolean fillUnset, @Size(max = 32) Set<@NotBlank String> removed
 ) {
+    public PlanInput.Options options() {
+        return new PlanInput.Options(planId, template, fillUnset, removed, aiReview == null ? null : aiReview.selection());
+    }
+
 
     /** The criteria code cannot check, in the Client's words. */
     public record AiReviewRequest(
-            @NotNull @Size(min = 1, max = 10, message = "aiReview.criteria: 1 to 10 criteria")
+            @Size(max = 10, message = "aiReview.criteria: up to 10 criteria")
             List<@NotBlank(message = "aiReview.criteria: a criterion must not be blank")
                  @Size(max = 300, message = "aiReview.criteria: a criterion must have at most 300 characters")
-                 String> criteria) {
+                 String> criteria,
+            @jakarta.validation.constraints.Null @io.swagger.v3.oas.annotations.media.Schema(hidden = true) Object fee,
+            boolean automatic, @DecimalMin("0") @Digits(integer = 12, fraction = 2) BigDecimal maxFee,
+            @Size(max = 20) Set<@NotBlank String> excluded,
+            @Size(max = 20) java.util.Map<String, @NotBlank @Size(max = 300) String> edits) {
+        public com.hireai.domain.biz.acceptance.extraction.model.RequirementPlan.Review selection() {
+            return new com.hireai.domain.biz.acceptance.extraction.model.RequirementPlan.Review(
+                    automatic, criteria, excluded, edits, maxFee);
+        }
     }
 
     /**

@@ -160,7 +160,15 @@ public final class FakeExtractionProvider implements AutoCloseable {
                 message.putNull("content");
                 message.put("refusal", "I can't help with that.");
             } else {
-                message.put("content", content.apply(recorded));
+                String reply = content.apply(recorded);
+                if (reply.stripLeading().startsWith("{")) {
+                    ObjectNode json = (ObjectNode) mapper.readTree(reply);
+                    if (!json.has("selection")) json.put("selection", recorded.schema().at("/properties/selection/enum/0").asText());
+                    if (!json.has("semantic")) json.putArray("semantic");
+                    if (!json.has("unverifiable")) json.putArray("unverifiable");
+                    reply = json.toString();
+                }
+                message.put("content", reply);
             }
             send(exchange, 200, mapper.writeValueAsString(response));
         } catch (InterruptedException ex) {

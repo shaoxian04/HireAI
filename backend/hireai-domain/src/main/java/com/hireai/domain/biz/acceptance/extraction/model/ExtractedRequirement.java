@@ -13,7 +13,13 @@ import java.util.TreeMap;
  * or arbitration evidence.
  */
 public record ExtractedRequirement(String text, String check, Map<String, ParameterValue> params,
-                                   String unmappedReason) {
+                                   String unmappedReason, CoverageDetail detail) {
+    public record CoverageDetail(String id, String classification, String method, String origin,
+                                 String state, String criterion, Integer criterionIndex) {}
+
+    public ExtractedRequirement(String text, String check, Map<String, ParameterValue> params, String reason) {
+        this(text, check, params, reason, null);
+    }
 
     public ExtractedRequirement {
         params = params == null ? Map.of() : Collections.unmodifiableSortedMap(new TreeMap<>(params));

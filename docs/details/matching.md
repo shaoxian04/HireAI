@@ -58,9 +58,9 @@ eligible when:
   Contract sets passes its comparison against the term's range (`max` value <= bound, `min` value >= bound,
   `subset` all values in the set, `enum` value in the set, `any` covering both, `flag` false or accepted). A
   parameter the Contract leaves unset, or a false flag, is always covered; one set by the Contract but not named
-  by the term is not. A routed task's Contract is its frozen one; match-preview and direct booking take an optional `contract`, and without one the preview
-  filters no Offer. A direct booking under a Contract its Agent's Offer doesn't cover is a 400, and the Contract
-  is frozen on the task. The above-budget near-misses must be covered too. Which Template version a new
+  by the term is not. Routing, re-match and failover check the frozen Contract. Web preview uses the [server plan](programmatic-channel.md#4a-requirement-extraction-and-the-two-open-submit-modes).
+  A customized policy requires Builder opt-in. Purchased review requires `acceptsAiReview` and a fee within the frozen share of each candidate's actual price.
+  Pinned bookings check consent and Offer coverage again before freezing. The above-budget near-misses must be covered too. Which Template version a new
   Contract uses is decided first, by the [version transition](#template-version-transition);
 - <a id="relevance-floor"></a>its profile is not clearly irrelevant: the **raw** cosine similarity between
   the task text's vector and the Agent's profile vector is at least τ (`hireai.matching.relevance-floor`,

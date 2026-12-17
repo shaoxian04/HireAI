@@ -548,7 +548,7 @@ class TaskControllerTest {
         UUID clientId = UUID.randomUUID();
         UUID taskId = UUID.randomUUID();
         when(currentUserProvider.currentUserId()).thenReturn(clientId);
-        when(taskReadAppService.getForClient(eq(taskId), eq(clientId))).thenReturn(null);
+        when(taskReadAppService.getForClient(eq(taskId), eq(clientId))).thenReturn(org.mockito.Mockito.mock(TaskModel.class));
         when(validationReadAppService.historyForTask(eq(taskId)))
                 .thenReturn(List.of(ValidationReportModel.of(taskId, 1,
                         List.of(new CheckResult("format", false, "expected FILE, got none")))));

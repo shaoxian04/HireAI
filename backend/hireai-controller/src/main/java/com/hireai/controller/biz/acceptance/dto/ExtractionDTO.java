@@ -10,7 +10,8 @@ import java.util.Map;
  * were mapped against, {@code status} EXTRACTED or UNAVAILABLE (the LLM could not answer, so the
  * Template's defaults were used and every requirement stays in the description), and each requirement.
  */
-public record ExtractionDTO(String template, int version, String status, List<RequirementDTO> requirements) {
+public record ExtractionDTO(String template, int version, String status, List<RequirementDTO> requirements,
+                            int formatVersion, String selectionOrigin) {
 
     /**
      * One requirement: {@code mapped} with the Check Library entry ({@code check}) and the Contract
@@ -19,6 +20,8 @@ public record ExtractionDTO(String template, int version, String status, List<Re
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record RequirementDTO(String text, boolean mapped, String check, Map<String, Object> params,
-                                 String unmappedReason) {
+                                 String unmappedReason,
+                                 @com.fasterxml.jackson.annotation.JsonUnwrapped
+                                 com.hireai.domain.biz.acceptance.extraction.model.ExtractedRequirement.CoverageDetail detail) {
     }
 }

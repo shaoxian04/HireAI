@@ -17,6 +17,8 @@ import java.util.UUID;
  */
 @Validated
 public interface DirectBookingAppService {
+    UUID book(DirectBookingInfo info, UUID expectedVersionId);
+
 
     UUID book(@NonNull DirectBookingInfo info);
 

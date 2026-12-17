@@ -133,7 +133,7 @@ class DirectBookingIntegrationTest {
     }
 
     @Test
-    void happyPathTaskQueuedWithAgentSpecAndWalletDebited() throws Exception {
+    void happyPathTaskQueuedWithAgentDefaultAndWalletDebited() throws Exception {
         UUID client = newClient();
         walletWriteAppService.topUp(client, Money.of("100.00"), "seed");
 
@@ -160,8 +160,8 @@ class DirectBookingIntegrationTest {
         // With no client terms the task freezes the agent's own terms as its Contract (Invariant #4),
         // keeps the agent's prose criteria beside it, and writes no output_spec (retired, #110).
         Boolean contractMatches = jdbc.queryForObject(
-                "SELECT (SELECT contract FROM tasks WHERE id = ?) = " +
-                "contract_from_output_spec((SELECT output_spec FROM agent_versions WHERE id = ?))",
+                "SELECT (SELECT contract - 'policy' FROM tasks WHERE id = ? AND contract->'policy' IS NOT NULL) = " +
+                "(SELECT default_contract FROM agent_versions WHERE id = ? AND output_spec IS NULL)",
                 Boolean.class, taskId, agentVersionId);
         assertThat(contractMatches).isTrue();
         assertThat(jdbc.queryForObject("SELECT acceptance_criteria FROM tasks WHERE id = ?", String.class, taskId))
@@ -194,7 +194,7 @@ class DirectBookingIntegrationTest {
 
         // At booking time the description equals the agent version's spec (its own terms were adopted).
         String agentOutputSpec = jdbc.queryForObject(
-                "SELECT output_spec::text FROM agent_versions WHERE id = ?",
+                "SELECT (agent_delivery(default_contract,delivery_description) - 'defaultContract')::text FROM agent_versions WHERE id = ?",
                 String.class, agentVersionId);
         assertEquals(
                 objectMapper.readTree(agentOutputSpec),

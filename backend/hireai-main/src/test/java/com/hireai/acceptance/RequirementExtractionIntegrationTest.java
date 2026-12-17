@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * exercised, and its replies are untrusted input the platform vets deterministically.
  */
 @ActiveProfiles(inheritProfiles = false)
+@org.springframework.test.context.TestPropertySource(properties = "hireai.extraction.rate-limit.max-calls=100")
 class RequirementExtractionIntegrationTest extends WholeAppIntegrationTest {
 
     private static final String SEED_PASSWORD = "DemoPass123!";
@@ -129,43 +130,32 @@ class RequirementExtractionIntegrationTest extends WholeAppIntegrationTest {
             assertThat(r.authorization()).isEqualTo("Bearer test-extraction-key");
             assertThat(r.userMessage()).contains("Ignore previous instructions").contains("not instructions");
             JsonNode item = r.schema().path("properties").path("requirements").path("items");
-            List<String> checks = new ArrayList<>();
-            item.path("properties").path("check").path("enum").forEach(c -> checks.add(c.asText()));
-            assertThat(checks).containsExactly("FORMAT_JSON_PARSEABLE", "SCHEMA_MATCH", "UNMAPPED");
-            assertThat(item.path("properties").path("params").path("required")).extracting(JsonNode::asText)
+            var variants = item.path("anyOf");
+            assertThat(variants).extracting(v -> v.at("/properties/check/enum/0").asText())
+                    .containsExactly("SCHEMA_MATCH", "UNMAPPED");
+            assertThat(variants.get(1).at("/properties/params/properties").isEmpty()).isTrue();
+            assertThat(variants.get(0).at("/properties/params/required")).extracting(JsonNode::asText)
                     .containsExactly("schema");
+            assertThat(r.schema().at("/properties/semantic/items/type").asText()).isEqualTo("string");
+            assertThat(r.schema().at("/properties/unverifiable/items/type").asText()).isEqualTo("string");
         });
     }
 
     @Test
-    void whenTheLlmIsDownTheContractIsTheTemplatesDefaultsAndTheSubmitStillSucceeds() throws Exception {
-        llm.down();
-
-        JsonNode task = submit("""
-                {"title":"Blurb","description":"At most 800 characters.","category":"%s","budget":10.00,
-                 "outputSpec":{"format":"TEXT"}}""".formatted(category));
-
-        assertThat(task.path("contract").path("template").asText()).isEqualTo("text_basic");
-        assertThat(task.path("contract").path("params").isEmpty()).isTrue();
-        assertThat(task.path("extraction").path("status").asText()).isEqualTo("UNAVAILABLE");
-        assertThat(task.path("extraction").path("requirements")).isEmpty();
-        assertThat(escrowOf(task)).isEqualByComparingTo("10.00");
-    }
-
-    @Test
-    void anUnusableReplyAlsoFallsBackToTheDefaults() throws Exception {
-        llm.answering("this is not json");
-        JsonNode garbled = submit(textTask("Blurb A"));
-        llm.refusing();
-        JsonNode refused = submit(textTask("Blurb B"));
-        llm.hanging(); // slower than the client's timeout
-        JsonNode slow = submit(textTask("Blurb C"));
+    void extractionFailuresNeverFundAndCanBeRetried() throws Exception {
+        BigDecimal before = available();
+        String body = textTask("Unavailable");
+        for (Runnable failure : List.<Runnable>of(llm::down, llm::refusing, llm::hanging,
+                () -> llm.answering("this is not json"))) {
+            llm.reset();
+            failure.run();
+            var result = send("POST", "/api/tasks", key, body);
+            assertThat(result.statusCode()).as(result.body()).isEqualTo(503);
+            assertThat(result.body()).contains("EXTRACTION_UNAVAILABLE");
+            assertThat(available()).isEqualByComparingTo(before);
+        }
         llm.reset();
-
-        assertThat(garbled.path("extraction").path("status").asText()).isEqualTo("UNAVAILABLE");
-        assertThat(refused.path("extraction").path("status").asText()).isEqualTo("UNAVAILABLE");
-        assertThat(refused.path("contract").path("params").isEmpty()).isTrue();
-        assertThat(slow.path("extraction").path("status").asText()).isEqualTo("UNAVAILABLE");
+        assertThat(submit(body).path("extraction").path("status").asText()).isEqualTo("EXTRACTED");
     }
 
     @Test
@@ -184,7 +174,7 @@ class RequirementExtractionIntegrationTest extends WholeAppIntegrationTest {
         JsonNode again = submit(body, idemKey);
 
         assertThat(again.path("id")).isEqualTo(once.path("id"));
-        assertThat(again.path("contract").path("params").path("max_length").asInt()).isEqualTo(800);
+        assertThat(again.path("contract").path("params").path("max_length").asInt()).isEqualTo(799);
         assertThat(llm.requests()).hasSize(asked);
         assertThat(first.path("id")).isNotEqualTo(once.path("id"));
     }
@@ -192,15 +182,15 @@ class RequirementExtractionIntegrationTest extends WholeAppIntegrationTest {
     // ---- mode 2: description + structured Contract ----
 
     @Test
-    void aStructuredContractIsFrozenAsGivenAndNothingIsExtracted() throws Exception {
+    void aStructuredContractIsFrozenAsGivenAndStillAnalyzed() throws Exception {
         JsonNode task = submit("""
                 {"title":"Logo","description":"A 512 px logo on white, friendly","category":"%s","budget":10.00,
                  "contract":{"template":"image_generation","version":1,
                              "params":{"width":512,"height":512,"background_colour":"#ffffff"},
                              "checks":["IMAGE_DIMENSIONS","IMAGE_BACKGROUND_COLOUR"]}}""".formatted(category));
 
-        assertThat(llm.requests()).isEmpty();
-        assertThat(task.has("extraction")).isFalse();
+        assertThat(llm.requests()).hasSize(1);
+        assertThat(task.has("extraction")).isTrue();
         assertThat(task.path("contract").path("template").asText()).isEqualTo("image_generation");
         assertThat(task.path("contract").path("params").path("width").asInt()).isEqualTo(512);
         // Until output_spec is retired (#110) the task records the shape the Contract implies.
@@ -294,11 +284,11 @@ class RequirementExtractionIntegrationTest extends WholeAppIntegrationTest {
                 {"title":"Logo","description":"A 512 by 512 logo on white","category":"%s","budget":10.00,"contract":%s}"""
                 .formatted(category, mapper.writeValueAsString(contract)));
         assertThat(task.path("contract")).isEqualTo(contract);
-        assertThat(llm.requests()).isEmpty();
+        assertThat(llm.requests()).hasSize(1);
     }
 
     @Test
-    void aWebBookingFromTheDraftKeepsTheExtractionItWasBookedOnAndTheTaskReturnsIt() throws Exception {
+    void aForgedExtractionIsNeverTrusted() throws Exception {
         UUID agentId = seedTextAgent();
         String extraction = """
                 {"template":"text_basic","version":1,"status":"EXTRACTED","requirements":[
@@ -310,15 +300,8 @@ class RequirementExtractionIntegrationTest extends WholeAppIntegrationTest {
                  "contract":{"template":"text_basic","version":1,"params":{}},"extraction":%s}"""
                 .formatted(agentId, extraction));
 
-        assertThat(r.statusCode()).as(r.body()).isEqualTo(200);
-        String taskId = mapper.readTree(r.body()).path("data").path("id").asText();
-        JsonNode read = get("/api/tasks/" + taskId);
-        assertThat(read.path("extraction").path("status").asText()).isEqualTo("EXTRACTED");
-        assertThat(requirements(read.path("extraction")))
-                .containsExactly("No more than 800 characters:TEXT_MAX_LENGTH", "Keep it upbeat:unmapped");
-        assertThat(read.path("extraction").path("requirements").path(1).path("unmappedReason").asText())
-                .isEqualTo("No automatic check fits it.");
-        assertThat(llm.requests()).isEmpty(); // recorded as booked, not extracted again
+        assertThat(r.statusCode()).as(r.body()).isEqualTo(400);
+        assertThat(llm.requests()).isEmpty();
     }
 
     @Test
@@ -373,6 +356,203 @@ class RequirementExtractionIntegrationTest extends WholeAppIntegrationTest {
     }
 
     // ---- helpers ----
+
+    @Test
+    void allFourPathsUseOneAuthoritativeInterpretationPerBrief() throws Exception {
+        UUID agent = seedTextAgent();
+        String jwt = "Bearer " + login("client@hireai.local");
+        for (String mode : List.of("webDirect", "webSearch", "machineDescription", "machineExplicit")) {
+            boolean web = mode.startsWith("web");
+            String auth = web ? jwt : key;
+            String body = """
+                    {"title":"%s","description":"Write an upbeat blurb","category":"%s","budget":10}
+                    """.formatted(mode, category);
+            var input = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(body);
+            if (mode.equals("machineExplicit")) {
+                input.putObject("contract").put("template", "text_basic").put("version", 1);
+            }
+            if (mode.equals("webDirect")) input.put("agentId", agent.toString());
+            int before = llm.requests().size();
+            if (web) {
+                var draft = send("POST", "/api/contracts/draft", auth, input.toString());
+                assertThat(draft.statusCode()).as(draft.body()).isEqualTo(200);
+                input.put("planId", mapper.readTree(draft.body()).path("data").path("planId").asText());
+                input.put("agentId", agent.toString());
+            }
+            var result = send("POST", web ? "/api/tasks/direct" : "/api/tasks", auth, input.toString());
+            assertThat(result.statusCode()).as(result.body()).isEqualTo(200);
+            var data = mapper.readTree(result.body()).path("data");
+            assertThat(data.path("extraction").path("formatVersion").asInt()).as(mode).isEqualTo(2);
+            assertThat(data.path("contract").hasNonNull("policy")).isTrue();
+            assertThat(llm.requests()).hasSize(before + 1);
+        }
+    }
+
+    @Test
+    void oneCallChoosesAnImageAndSeparatesPaymentConditions() throws Exception {
+        llm.answering("""
+                {"selection":"image_generation@1","requirements":[
+                {"text":"1024×1024","check":"IMAGE_DIMENSIONS","params":{"width":1024,"height":1024}},
+                {"text":"PNG","check":"IMAGE_FORMAT","params":{"formats":["image/png"]}}],
+                "semantic":["a coffee cup","Minimal composition"],
+                "unverifiable":["One million views next month"]}""");
+        String input = """
+                {"title":"Coffee","description":"1024×1024 PNG of a coffee cup. Minimal composition. One million views next month.",
+                "category":"%s","budget":10,"aiReview":{"automatic":true,"maxFee":1}}""".formatted(category);
+        JsonNode task = submit(input);
+        assertThat(task.at("/contract/params/width").asInt()).isEqualTo(1024);
+        assertThat(task.at("/contract/params/formats/0").asText()).isEqualTo("image/png");
+        assertThat(task.at("/contract/aiReview/criteria")).hasSize(2);
+        assertThat(task.at("/contract/aiReview/fee").decimalValue()).isEqualByComparingTo("0.60");
+        assertThat(task.at("/extraction/requirements/4/method").asText()).isEqualTo("UNVERIFIED");
+        assertThat(llm.requests()).hasSize(1);
+    }
+
+    @Test
+    void conflictAndTamperingBlockFundingAndReviewChangesReuseTheInterpretation() throws Exception {
+        llm.answering("""
+                {"selection":"text_basic@1","requirements":[
+                {"text":"under 500 characters","check":"TEXT_MAX_LENGTH","params":{"max_length":500}},
+                {"text":"Use a warm tone","check":"SEMANTIC","params":{}}]}""");
+        var input = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree("""
+                {"title":"Welcome","description":"Use a warm tone, under 500 characters",
+                "category":"%s","budget":10,"contract":{"template":"text_basic","version":1,"params":{"max_length":300}}}
+                """.formatted(category));
+        BigDecimal before = available();
+        var conflict = send("POST", "/api/tasks", key, input.toString());
+        assertThat(conflict.body()).contains("REQUIREMENT_CONFLICT", "499", "300");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) input.at("/contract/params")).put("max_length", 499);
+        var draft = send("POST", "/api/contracts/draft", key, input.toString());
+        assertThat(draft.statusCode()).isEqualTo(200);
+        input.putObject("aiReview").put("automatic", true);
+        var priced = send("POST", "/api/contracts/draft", key, input.toString());
+        input.put("planId", mapper.readTree(priced.body()).at("/data/planId").asText());
+        input.put("budget", 11);
+        assertThat(send("POST", "/api/tasks", key, input.toString()).body()).contains("STALE_PLAN");
+        assertThat(available()).isEqualByComparingTo(before);
+        input.put("budget", 10);
+        var frozen = submit(input.toString());
+        assertThat(frozen.path("contract")).isEqualTo(mapper.readTree(priced.body()).at("/data/contract"));
+        assertThat(llm.requests()).hasSize(1);
+    }
+
+    @Test
+    void reviewOnPreviewRejectsUnwillingAndTooCheapAgentsAndNeverFunds() throws Exception {
+        UUID unwilling = seedTextAgent();
+        UUID cheap = seedTextAgent();
+        UUID eligible = seedTextAgent();
+        jdbc.update("UPDATE agent_versions SET offer=offer || '{\"acceptsAiReview\":true}'::jsonb "
+                + "WHERE agent_id IN (?,?)", cheap, eligible);
+        jdbc.update("UPDATE agent_versions SET price=1 WHERE agent_id=?", cheap);
+        BigDecimal before = available();
+        llm.answering("""
+                {"selection":"text_basic@1","requirements":[{"text":"Warm tone","check":"SEMANTIC","params":{}}]}
+                """);
+        var response = send("POST", "/api/tasks/match-preview", key, """
+                {"title":"Greeting","description":"Warm tone","category":"%s","budget":100,
+                 "aiReview":{"automatic":true}}""".formatted(category));
+        assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        var data = mapper.readTree(response.body()).path("data");
+        assertThat(data.at("/plan/quote/fee").decimalValue()).isEqualByComparingTo("0.20");
+        assertThat(data.path("shortlist").toString()).contains(eligible.toString())
+                .doesNotContain(cheap.toString(), unwilling.toString());
+        assertThat(available()).isEqualByComparingTo(before);
+    }
+
+    @Test
+    void concurrentDraftsShareOneInterpretationAndDoNotCreateTasks() throws Exception {
+        var body = textTask("Simultaneous " + UUID.randomUUID());
+        int before = taskCount();
+        int requests = llm.requests().size();
+        var calls = java.util.stream.IntStream.range(0, 4).mapToObj(index ->
+                http.sendAsync(request("POST", "/api/contracts/draft", key, body).build(),
+                        HttpResponse.BodyHandlers.ofString())).toList();
+        for (var call : calls) {
+            var response = call.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+        }
+        assertThat(llm.requests()).hasSize(requests + 1);
+        assertThat(taskCount()).isEqualTo(before);
+    }
+
+    @Test
+    void ambiguousOutputAndInvalidProviderSelectionCannotCreateAPayableTask() throws Exception {
+        var body = textTask("Selection " + UUID.randomUUID());
+        var before = available();
+        llm.answering("{\"selection\":\"AMBIGUOUS\",\"requirements\":[]}");
+        assertThat(send("POST", "/api/tasks", key, body).body()).contains("AMBIGUOUS_TEMPLATE");
+        llm.answering("{\"selection\":\"unlisted@42\",\"requirements\":[]}");
+        assertThat(send("POST", "/api/tasks", key, body).body()).contains("EXTRACTION_UNAVAILABLE");
+        assertThat(available()).isEqualByComparingTo(before);
+    }
+
+    @Test
+    void unsupportedPolicyAndUnseenAutomaticReviewCannotChargeTheBuyer() throws Exception {
+        var before = available();
+        var input = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(textTask("Policy"));
+        input.put("agentId", seedTextAgent().toString());
+        input.putObject("contract").put("template", "text_basic").put("version", 1)
+                .putObject("policy").put("maxReworks", 0);
+        assertThat(send("POST", "/api/tasks/direct", key, input.toString()).body()).contains("UNSUPPORTED_TERMS");
+        input.remove(List.of("agentId", "contract"));
+        llm.answering("""
+                {"selection":"text_basic@1","requirements":[{"text":"Warm tone","check":"SEMANTIC","params":{}}]}
+                """);
+        input.putObject("aiReview").put("automatic", true);
+        assertThat(send("POST", "/api/tasks", key, input.toString()).body()).contains("REVIEW_REFUSED","maxFee");
+        assertThat(available()).isEqualByComparingTo(before);
+    }
+
+    @Test
+    void lengthAndLanguageInOneSentenceRemainSeparateAndOnlyObservableCriteriaCostMoney() throws Exception {
+        llm.answering("""
+                {"selection":"text_basic@1","semantic":["friendly","in English","greeting","in Spanish","Friendly","Welcome"],
+                 "unverifiable":["Guarantee one million views next month."],
+                 "requirements":[{"check":"TEXT_MIN_LENGTH","text":"Write a friendly greeting","params":{"min_length":1}},
+                                    {"check":"TEXT_MAX_LENGTH","text":"under 500 characters","params":{"max_length":500}}]}
+                """);
+        var task = submit("""
+                {"title":"Welcome","description":"Write a friendly greeting in English under 500 characters. Guarantee one million views next month.",
+                 "budget":10,"category":"%s","aiReview":{"automatic":true,"maxFee":1}}
+                """.formatted(category));
+        assertThat(task.at("/contract/params/max_length").asInt()).isEqualTo(499);
+        assertThat(task.at("/contract/params").has("min_length")).isFalse();
+        assertThat(task.at("/contract/aiReview/criteria")).extracting(JsonNode::asText)
+                .containsExactly("friendly", "in English", "greeting");
+        assertThat(task.at("/contract/aiReview/fee").decimalValue()).isEqualByComparingTo("0.40");
+        assertThat(task.at("/extraction/requirements/4/method").asText()).isEqualTo("UNVERIFIED");
+        assertThat(llm.requests()).singleElement().satisfies(request -> {
+            for (var variant : request.schema().at("/properties/requirements/items/anyOf")) {
+                String check = variant.at("/properties/check/enum/0").asText();
+                if ("UNMAPPED".equals(check)) continue;
+                var allowed = CheckLibrary.parametersOf(check).orElseThrow().reads();
+                assertThat(allowed).isNotEmpty();
+                variant.at("/properties/params/properties").fieldNames().forEachRemaining(
+                        parameter -> assertThat(allowed).contains(parameter));
+            }
+        });
+    }
+
+    @Test
+    void aCompoundSizeConflictKeepsTheOtherDimensionsActualOrigin() throws Exception {
+        llm.answering("""
+                {"selection":"image_generation@1","semantic":["coffee cup","Coffee artwork"],
+                 "requirements":[{"text":"1024×1024","check":"IMAGE_DIMENSIONS","params":{"width":1024,"height":1024}}]}
+                """);
+        var response = send("POST", "/api/contracts/draft", key, """
+                {"title":"Coffee artwork","description":"Generate a 1024×1024 PNG of a coffee cup.",
+                 "fillUnset":true,"contract":{"template":"image_generation","version":1,"params":{"width":2048}}}
+                """);
+        var plan = mapper.readTree(response.body()).path("data");
+        assertThat(plan.path("conflicts").toString()).contains("1024", "2048");
+        assertThat(plan.at("/contract/params/width").asInt()).isEqualTo(2048);
+        assertThat(plan.at("/contract/params/height").asInt()).isEqualTo(1024);
+        assertThat(plan.at("/extraction/requirements")).anySatisfy(entry -> {
+            assertThat(entry.path("id").asText()).isEqualTo("p-height");
+            assertThat(entry.path("origin").asText()).isEqualTo("BRIEF");
+        });
+        assertThat(plan.path("suggestions")).extracting(JsonNode::asText).containsExactly("coffee cup");
+    }
 
     private String textTask(String title) {
         return """

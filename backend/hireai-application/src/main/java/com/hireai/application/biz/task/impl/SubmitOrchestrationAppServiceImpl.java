@@ -1,7 +1,10 @@
 package com.hireai.application.biz.task.impl;
 
+import com.hireai.application.biz.acceptance.extraction.DraftPlan;
+import com.hireai.domain.shared.model.Money;
+import com.hireai.domain.biz.acceptance.extraction.model.RequirementPlan;
+import com.hireai.application.biz.acceptance.extraction.PlanInput;
 import com.hireai.domain.biz.acceptance.contract.model.Contract;
-import com.hireai.domain.biz.acceptance.extraction.model.ContractExtraction;
 import com.hireai.domain.biz.acceptance.extraction.model.ExtractionRecord;
 import com.hireai.application.biz.acceptance.extraction.ContractDraftAppService;
 
@@ -54,6 +57,15 @@ import java.util.function.Supplier;
 @Slf4j
 public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationAppService {
 
+    @Override
+    public DraftPlan preview(PlanInput input) {
+        DraftPlan plan = input.options().planId() == null
+                ? contractDraftAppService.plan(input, false)
+                : contractDraftAppService.preview(input.options().planId(), input);
+        plan.requireReady();
+        return plan;
+    }
+
     private static final Duration DAY = Duration.ofHours(24);
 
     private final TaskWriteAppService taskWriteAppService;
@@ -63,7 +75,7 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
     private final SpendReadPort spendReadPort;
     private final CategoryRepository categoryRepository;
     private final Clock clock;
-    /** Requirement extraction for a mode-1 (description-only) submit (spec S6). */
+    /** Owner-bound planning for both submission modes. */
     private final ContractDraftAppService contractDraftAppService;
 
     /** The Spring proxy of THIS bean (so the {@code @Transactional} {@code *Tx}/re-read methods are
@@ -95,13 +107,7 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
         return self != null ? self : this;
     }
 
-    /**
-     * Mode 1 (no Contract, spec S6 D28): the description is extracted onto the output spec's Template
-     * (outside any transaction: the LLM call may take seconds) and the result is adopted; submitting is
-     * acceptance. Mode 2 (a Contract): no extraction, the Contract is the only basis for acceptance. The
-     * idempotency fingerprint is the CLIENT's request, so a mode-1 retry matches even though extraction
-     * is not deterministic, and a replay returns the first Task without extracting again.
-     */
+    /** Replay the client's request before extraction. Only funding and persistence share a transaction. */
     @Override
     public UUID submitRouted(SubmitContext ctx, TaskSubmitInfo submitted) {
         // An unknown slug is a 400 naming the valid ones, before anything is frozen (#80).
@@ -109,22 +115,16 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
         TaskSubmitInfo info = new TaskSubmitInfo(submitted.clientId(), submitted.title(),
                 submitted.description(), submitted.budget(), submitted.outputSpec(), category,
                 submitted.deadlineSeconds(), submitted.contract(), submitted.items());
-        String fingerprint = fingerprint(info);
-        ContractExtraction extraction = null;
-        if (info.contract() == null && info.outputSpec() != null) {
-            if (ctx.hasIdempotencyKey()) {
-                Optional<IdempotencyRecord> existing = idempotencyRepository.find(ctx.ownerId(), ctx.idempotencyKey());
-                if (existing.isPresent()) {
-                    return resolveExisting(existing.get(), fingerprint);
-                }
-            }
-            extraction = contractDraftAppService.draft(ctx.ownerId(), info.title(), info.description(),
-                    info.outputSpec().acceptanceCriteria(), info.outputSpec().toContract());
-            info = new TaskSubmitInfo(info.clientId(), info.title(), info.description(), info.budget(),
-                    info.outputSpec(), info.category(), info.deadlineSeconds(), extraction.contract(), info.items());
-        }
+        String fingerprint = intent(ctx, fingerprint(info));
+        UUID replay = replay(ctx, fingerprint);
+        if (replay != null) return replay;
+        var plan = contractDraftAppService.plan(new PlanInput(ctx.ownerId(), ctx.isApiKey(), info.title(),
+                info.description(), category, info.budget(), info.deadlineSeconds(), null, null, info.items(),
+                null, info.outputSpec(), info.contract(), ctx.options()), true);
+        info = new TaskSubmitInfo(info.clientId(), info.title(), info.description(), info.budget(),
+                info.outputSpec(), category, info.deadlineSeconds(), plan.contract(), info.items());
         try {
-            return self().submitRoutedTx(ctx, info, fingerprint, extraction == null ? null : extraction.record());
+            return self().submitRoutedTx(ctx, info, fingerprint, plan.extraction());
         } catch (IdempotencyRaceException e) {
             return self().resolveRaceWinner(ctx.ownerId(), ctx.idempotencyKey(), e.fingerprint());
         }
@@ -132,25 +132,25 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
 
     @Override
     public UUID submitDirect(SubmitContext ctx, DirectBookingInfo booked) {
-        return submitDirect(ctx, booked, null);
-    }
-
-    @Override
-    public UUID submitDirect(SubmitContext ctx, DirectBookingInfo booked, ExtractionRecord extraction) {
-        if (extraction != null
-                && (booked.contract() == null || !booked.contract().template().equals(extraction.template()))) {
-            throw new DomainException(ResultCode.VALIDATION_ERROR,
-                    "extraction: it must name the Template version of the booking's contract");
+        String fingerprint = intent(ctx, fingerprintDirect(booked));
+        UUID replay = replay(ctx, fingerprint);
+        if (replay != null) return replay;
+        String category = booked.category() == null ? null : categoryRepository.load().requireKnown(booked.category());
+        var options = ctx.options();
+        if (booked.wantsAiReview() && options.review() == null) {
+            options = new PlanInput.Options(null, null, false, null,
+                    new RequirementPlan.Review(false, booked.aiReviewCriteria(), null, null, null));
         }
-        // The category is optional on a booking; when given it must be a listed slug (#80).
-        DirectBookingInfo info = booked.category() == null ? booked
-                : new DirectBookingInfo(booked.clientId(), booked.title(), booked.description(),
-                        booked.budget(), booked.agentId(),
-                        categoryRepository.load().requireKnown(booked.category()), booked.deadlineSeconds(),
-                        booked.contract(), booked.items(), booked.engagementId(), booked.aiReviewCriteria(),
-                        booked.inspectionLevel());
+        var plan = contractDraftAppService.plan(new PlanInput(ctx.ownerId(), ctx.isApiKey(), booked.title(),
+                booked.description(), category, booked.budget(), booked.deadlineSeconds(), booked.agentId(),
+                booked.engagementId(), booked.items(), booked.inspectionLevel(), null, booked.contract(), options), true);
+        var terms = plan.contract();
+        var info = new DirectBookingInfo(booked.clientId(), booked.title(), booked.description(),
+                booked.budget(), booked.agentId(), category, booked.deadlineSeconds(), terms, booked.items(),
+                booked.engagementId(), terms.aiReview() == null ? java.util.List.of() : terms.aiReview().criteria(),
+                booked.inspectionLevel());
         try {
-            return self().submitDirectTx(ctx, info, extraction);
+            return self().submitDirectTx(ctx, info, plan.extraction(), fingerprint, plan.versionId());
         } catch (IdempotencyRaceException e) {
             return self().resolveRaceWinner(ctx.ownerId(), ctx.idempotencyKey(), e.fingerprint());
         }
@@ -159,7 +159,7 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
     @Transactional
     public UUID submitRoutedTx(SubmitContext ctx, TaskSubmitInfo info, String fingerprint, ExtractionRecord extraction) {
         // Spend caps count what is frozen: for a multi-Item Task, the per-Item price × the Item count.
-        return orchestrate(ctx, fingerprint, info.escrow().value(), () -> {
+        return orchestrate(ctx, fingerprint, total(info.escrow(), info.contract()), () -> {
             UUID taskId = taskWriteAppService.submit(info);
             if (extraction != null) {
                 taskWriteAppService.recordExtraction(taskId, extraction);
@@ -169,9 +169,10 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
     }
 
     @Transactional
-    public UUID submitDirectTx(SubmitContext ctx, DirectBookingInfo info, ExtractionRecord extraction) {
-        return orchestrate(ctx, fingerprintDirect(info), frozenBy(ctx, info), () -> {
-            UUID taskId = directBookingAppService.book(info);
+    public UUID submitDirectTx(SubmitContext ctx, DirectBookingInfo info, ExtractionRecord extraction,
+                               String fingerprint, UUID versionId) {
+        return orchestrate(ctx, fingerprint, total(info.escrow(), info.contract()), () -> {
+            UUID taskId = directBookingAppService.book(info, versionId);
             if (extraction != null) {
                 taskWriteAppService.recordExtraction(taskId, extraction);
             }
@@ -179,19 +180,18 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
         });
     }
 
-    /**
-     * What a booking freezes, which is what the spend caps count: the escrow, plus the AI Review fee the
-     * booking freezes beside it (the same quote the booking prices it with). A quote that is not offered
-     * adds nothing: the booking itself then refuses.
-     */
-    private BigDecimal frozenBy(SubmitContext ctx, DirectBookingInfo info) {
-        BigDecimal escrow = info.escrow().value();
-        if (!ctx.isApiKey() || info.aiReviewCriteria().isEmpty()) {
-            return escrow;
-        }
-        var quote = directBookingAppService.quoteAiReview(info.agentId(), info.contract(), info.budget(),
-                info.aiReviewCriteria().size());
-        return quote != null && quote.available() ? escrow.add(quote.fee().value()) : escrow;
+    private static BigDecimal total(Money escrow, Contract terms) {
+        return terms.aiReview() == null ? escrow.value() : escrow.add(terms.aiReview().fee()).value();
+    }
+
+    private UUID replay(SubmitContext ctx, String fingerprint) {
+        return !ctx.hasIdempotencyKey() ? null : idempotencyRepository.find(ctx.ownerId(), ctx.idempotencyKey())
+                .map(r -> resolveExisting(r, fingerprint)).orElse(null);
+    }
+
+    private String intent(SubmitContext ctx, String fingerprint) {
+        if (ctx.options().equals(PlanInput.Options.EMPTY)) return fingerprint;
+        return com.hireai.utility.hash.Sha256.hex(fingerprint + "|" + ctx.isApiKey() + "|" + ctx.options());
     }
 
     /**
@@ -264,7 +264,7 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
                 info.agentId().toString(), info.budget().value(), kind + deadlinePart(info.deadlineSeconds())
                         + contractPart(info.contract()) + itemsPart(info.items())
                         + (info.engagementId() == null ? "" : "|engagement=" + info.engagementId())
-                        + aiReviewPart(info.aiReviewCriteria()));
+                        + aiReviewPart(info.aiReviewCriteria()) + "|inspection=" + info.inspectionLevel());
     }
 
     /** AI Review criteria join the fingerprint (spec S10); without any it stays as before. */
@@ -282,7 +282,7 @@ public class SubmitOrchestrationAppServiceImpl implements SubmitOrchestrationApp
      * without one it stays as before.
      */
     private static String contractPart(Contract contract) {
-        return contract == null ? "" : "|contract=" + contract.template() + contract.params();
+        return contract == null ? "" : "|contract=" + contract.template() + contract.params() + contract.policy();
     }
 
     /** A deadline joins the fingerprint (as relative seconds, so a retry matches); without one it stays as before. */

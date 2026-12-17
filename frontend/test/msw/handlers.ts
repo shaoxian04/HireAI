@@ -296,10 +296,11 @@ export const handlers = [
   ),
   // Requirement extraction (#100): by default it finds nothing, so the base Contract comes back as is.
   http.post("*/api/contracts/draft", async ({ request }) => {
-    const body = (await request.json()) as { template?: string };
-    const template = body.template ?? "text_basic";
+    const body = (await request.json()) as { contract?: { template: string; params: object } };
+    const template = body.contract?.template ?? "text_basic";
     return ok({
-      contract: { template, version: 1, params: {} },
+      planId: "test-plan", conflicts: [],
+      contract: { template, version: 1, params: body.contract?.params ?? {} },
       extraction: { template, version: 1, status: "EXTRACTED", requirements: [] },
     });
   }),

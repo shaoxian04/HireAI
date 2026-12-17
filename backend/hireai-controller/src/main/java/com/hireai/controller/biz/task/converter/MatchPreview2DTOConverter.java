@@ -20,7 +20,7 @@ public final class MatchPreview2DTOConverter {
                 preview.nearMisses().stream().map(MatchPreview2DTOConverter::option).toList(),
                 preview.noCloseMatch(),
                 noMatch(preview.noMatch()),
-                Acceptance2DTOConverter.toDTO(preview.fallback()));
+                Acceptance2DTOConverter.toDTO(preview.fallback()), null);
     }
 
     private static MatchPreviewDTO.NoMatchDTO noMatch(NoMatchExplanation e) {

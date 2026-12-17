@@ -22,5 +22,12 @@ public interface RequirementExtractorPort {
      * @throws ExtractionUnavailableException when the provider can't answer (not configured, down,
      *         slow past the timeout, a refusal or an unusable reply)
      */
+    record Interpretation(String selection, List<ProposedRequirement> requirements) {}
+
+    default Interpretation interpret(List<TemplateModel> choices, String taskText) {
+        if (choices.size() != 1) throw new ExtractionUnavailableException("Template selection unavailable");
+        return new Interpretation(choices.getFirst().ref().toString(), extract(choices.getFirst(), taskText));
+    }
+
     List<ProposedRequirement> extract(TemplateModel template, String taskText);
 }

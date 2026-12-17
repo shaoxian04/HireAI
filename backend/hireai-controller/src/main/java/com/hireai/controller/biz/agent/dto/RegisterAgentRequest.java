@@ -1,5 +1,7 @@
 package com.hireai.controller.biz.agent.dto;
 
+import com.hireai.controller.biz.acceptance.dto.OfferRequest;
+import com.hireai.controller.biz.acceptance.dto.ContractRequest;
 import com.hireai.domain.biz.task.enums.OutputFormat;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -21,7 +23,7 @@ import java.util.List;
  */
 public record RegisterAgentRequest(
         @NotBlank @Size(max = 200) String name,
-        @NotNull @Valid OutputSpecRequest outputSpec,
+        @Valid OutputSpecRequest outputSpec,
         @NotEmpty List<@NotBlank @Size(max = 100) String> capabilityCategories,
         @NotBlank @Size(max = 2000) String webhookUrl,
         @Min(value = 1, message = "maxExecutionSeconds must be positive")
@@ -35,7 +37,10 @@ public record RegisterAgentRequest(
         @Max(value = 100, message = "maxConcurrent must be at most 100")
         Integer maxConcurrent,
         /** Optional free-text proposal for a bucket the category list lacks; stored for admins. */
-        @Size(max = 100) String suggestedCategory
+        @Size(max = 100) String suggestedCategory,
+        @Valid ContractRequest defaultContract,
+        @Valid OfferRequest offer,
+        @Size(max = 5000) String deliveryDescription
 ) {
 
     public record OutputSpecRequest(

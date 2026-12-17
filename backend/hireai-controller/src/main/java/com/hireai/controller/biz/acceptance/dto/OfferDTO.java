@@ -13,7 +13,7 @@ import java.util.Map;
  * on API/MCP settles the Task and is final (spec S10, D38).
  */
 public record OfferDTO(BigDecimal price, List<TermDTO> terms, boolean acceptsAiReview,
-                       String strictestInspectionLevel) {
+                       String strictestInspectionLevel, boolean acceptsPolicyOverrides) {
 
     public record TermDTO(String template, int version, Map<String, Map<String, Object>> params) {
     }

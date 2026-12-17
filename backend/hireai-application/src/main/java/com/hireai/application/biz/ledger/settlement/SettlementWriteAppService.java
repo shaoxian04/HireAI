@@ -56,7 +56,7 @@ public interface SettlementWriteAppService {
     void refundAiReviewFee(UUID taskId, UUID clientId, Money fee);
 
     DisputeFeeCharge chargeDisputeFee(UUID disputeId, UUID taskId, UUID clientId, UUID builderId,
-                                      DisputeFeeType type, Money fullCost, Money itemPrice, Set<DisputeParty> payers);
+                                      DisputeFeeType type, Money fullCost, Money itemPrice, Set<DisputeParty> payers, java.math.BigDecimal frozenCap);
 
     /**
      * The arbitration cost, borne by the loser only when the AI arbitrator produced a ruling
@@ -65,5 +65,5 @@ public interface SettlementWriteAppService {
      */
     DisputeFeeCharge chargeArbitrationCost(UUID disputeId, UUID taskId, UUID clientId, UUID builderId,
                                            boolean aiRulingRecorded, Money fullCost, Money itemPrice,
-                                           Set<DisputeParty> payers);
+                                           Set<DisputeParty> payers, java.math.BigDecimal frozenCap);
 }

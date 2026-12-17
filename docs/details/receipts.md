@@ -121,8 +121,11 @@ in `hireai-utility`).
 
 ## The Contract a receipt names
 
+A new receipt also carries the effective [policy](data-model.md#effective-acceptance-policy) at `receipt.contract.policy`. This optional v1 member contains no brief or plan text. The Contract digest covers the policy and purchased review whenever present. Historical Contracts omit absent fields, preserving their original hash.
+
+
 `contract.sha256` is the SHA-256 (hex) of the RFC 8785 form of the Task's frozen Contract:
-`{"template":"<key>","version":<n>,"params":{…}}`, JSON Schema
+`template`, `version`, `params` and, when present, `policy` and `aiReview`. See the JSON Schema
 [`docs/formats/contract.v1.schema.json`](../formats/contract.v1.schema.json). A parameter's value is a
 number (`max`/`min` parameters), one string (`enum`; a JSON Schema parameter is the schema as a string),
 an array of strings (`subset`) or a boolean (`flag`); what each Template's parameters mean is its

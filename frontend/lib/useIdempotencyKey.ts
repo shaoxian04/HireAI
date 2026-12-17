@@ -3,29 +3,9 @@
 import { useCallback, useRef } from "react";
 import type { DirectBookRequest } from "./types";
 
-/**
- * Field delimiter, matching `SubmitFingerprint.SEP` on the backend: RECORD SEPARATOR, chosen
- * because it is not expected in payloads. A printable separator like `|` would collide —
- * `{title:"a|b", description:"c"}` and `{title:"a", description:"b|c"}` would share a signature,
- * so the key would not rotate even though the server's fingerprint had changed, and the retry
- * would be rejected as `409 IDEMPOTENCY_CONFLICT`.
- */
-const SEP = "␞";
-
-/**
- * Signature of a direct-booking payload, mirroring the fields the backend fingerprints in
- * `SubmitOrchestrationAppServiceImpl.fingerprintDirect` (title, description, agentId, budget).
- * Takes the request body itself so the signature cannot drift from what is actually sent.
- * `null` (nothing bookable yet) has no meaningful signature.
- */
+/** Include every material field. Keys are local to a single confirmation and its retries. */
 export function directBookSignature(body: DirectBookRequest | null): string {
-  if (!body) return "";
-  const items = (body.items ?? [])
-    .map((i) => (typeof i === "string" ? i : `@${i.sourceId}:${i.input ?? ""}`))
-    .join(SEP);
-  return [body.title, body.description, body.budget, body.agentId, body.deadlineSeconds ?? "",
-    body.engagementId ?? "", items,
-    ...(body.aiReview ? ["ai-review", ...body.aiReview.criteria] : [])].join(SEP);
+  return body ? JSON.stringify(body) : "";
 }
 
 /**
@@ -41,7 +21,7 @@ export function directBookSignature(body: DirectBookRequest | null): string {
  *   retry after a post-commit `500` resolves to the original task;
  * - regenerated whenever `signature` changes, because the same key with a different request
  *   fingerprint is rejected as `409 IDEMPOTENCY_CONFLICT` — editing the form is a new intent;
- * - held in a ref, so unmounting discards it. That is deliberate: `idempotency_keys` rows never
+ * - held in a ref, with the unresolved request retained separately by useBookingAttempt. Keys never
  *   expire, so a key persisted across navigation would pin the client to a stale task forever (one
  *   stuck in `AWAITING_AGENT`, say, or already `CANCELLED`). Both submit pages navigate away on
  *   success, so a later deliberate resubmit correctly creates a new task.

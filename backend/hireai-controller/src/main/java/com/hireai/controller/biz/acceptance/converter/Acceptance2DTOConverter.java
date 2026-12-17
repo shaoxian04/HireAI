@@ -1,9 +1,9 @@
 package com.hireai.controller.biz.acceptance.converter;
 
+import com.hireai.application.biz.acceptance.extraction.DraftPlan;
 import com.hireai.controller.biz.acceptance.dto.ContractDTO;
 import com.hireai.controller.biz.acceptance.dto.ContractDraftDTO;
 import com.hireai.controller.biz.acceptance.dto.ExtractionDTO;
-import com.hireai.domain.biz.acceptance.extraction.model.ContractExtraction;
 import com.hireai.domain.biz.acceptance.extraction.model.ExtractionRecord;
 import com.hireai.controller.biz.acceptance.dto.OfferDTO;
 import com.hireai.controller.biz.acceptance.dto.TemplateDTO;
@@ -39,7 +39,7 @@ public final class Acceptance2DTOConverter {
         }
         return new ContractDTO(contract.template().key(), contract.template().version(), params(contract.params()),
                 contract.aiReview() == null ? null : new ContractDTO.AiReviewTermsDTO(
-                        contract.aiReview().criteria(), contract.aiReview().fee().value()));
+                        contract.aiReview().criteria(), contract.aiReview().fee().value()), contract.policy());
     }
 
     private static Map<String, Object> params(Map<String, ParameterValue> values) {
@@ -53,7 +53,7 @@ public final class Acceptance2DTOConverter {
         return params;
     }
 
-    /** Null when no extraction ran (a structured Contract, a direct booking, an older Task). */
+    /** Historical tasks can have no recorded extraction. */
     public static ExtractionDTO toDTO(ExtractionRecord record) {
         if (record == null) {
             return null;
@@ -61,12 +61,17 @@ public final class Acceptance2DTOConverter {
         return new ExtractionDTO(record.template().key(), record.template().version(), record.status().name(),
                 record.requirements().stream()
                         .map(r -> new ExtractionDTO.RequirementDTO(r.text(), r.mapped(), r.check(),
-                                r.mapped() ? params(r.params()) : null, r.unmappedReason()))
-                        .toList());
+                                !r.params().isEmpty() || r.mapped() ? params(r.params()) : null, r.unmappedReason(), r.detail()))
+                        .toList(), record.formatVersion(), record.selectionOrigin());
     }
 
-    public static ContractDraftDTO toDTO(ContractExtraction extraction) {
-        return new ContractDraftDTO(toDTO(extraction.contract()), toDTO(extraction.record()));
+    public static ContractDraftDTO toDTO(DraftPlan plan) {
+        var q = plan.quote();
+        return new ContractDraftDTO(toDTO(plan.contract()), toDTO(plan.extraction()), plan.planId(),
+                plan.expiresAt(), plan.conflicts(), plan.suggestions(), q == null ? null :
+                new ContractDraftDTO.Quote(q.fee().value(), q.maxFee().value(), q.available(), q.reason(),
+                        q.sizeBasis(), q.size(), q.band(), plan.versionId() == null),
+                plan.reviewReason(), toDTO(plan.fallback()), plan.versionId());
     }
 
     public static OfferDTO toDTO(Offer offer, BigDecimal price) {
@@ -80,7 +85,7 @@ public final class Acceptance2DTOConverter {
             }));
             return new OfferDTO.TermDTO(term.template().key(), term.template().version(), params);
         }).toList();
-        return new OfferDTO(price, terms, offer.acceptsAiReview(), offer.inspectionCeiling().name());
+        return new OfferDTO(price, terms, offer.acceptsAiReview(), offer.inspectionCeiling().name(), offer.acceptsPolicyOverrides());
     }
 
     /** Null when there was no fallback. */

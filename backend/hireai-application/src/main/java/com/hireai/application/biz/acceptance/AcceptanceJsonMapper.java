@@ -1,5 +1,6 @@
 package com.hireai.application.biz.acceptance;
 
+import com.hireai.domain.biz.acceptance.contract.model.AcceptancePolicy;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -61,6 +62,7 @@ public class AcceptanceJsonMapper {
         ObjectNode root = refNode(contract.template());
         ObjectNode params = root.putObject("params");
         contract.params().forEach((name, value) -> params.set(name, valueNode(value)));
+        if (contract.policy() != null) root.set("policy", objectMapper.valueToTree(contract.policy()));
         if (contract.aiReview() != null) {
             ObjectNode aiReview = root.putObject("aiReview");
             ArrayNode criteria = aiReview.putArray("criteria");
@@ -68,6 +70,11 @@ public class AcceptanceJsonMapper {
             aiReview.put("fee", contract.aiReview().fee().value());
         }
         return write(root);
+    }
+
+    public Contract defaultContractFromDelivery(String json) {
+        JsonNode root = read(json);
+        return root.hasNonNull("defaultContract") ? contractFromJson(root.get("defaultContract").toString()) : null;
     }
 
     public Contract contractFromJson(String json) {
@@ -81,7 +88,8 @@ public class AcceptanceJsonMapper {
             review.path("criteria").forEach(c -> criteria.add(c.asText()));
             aiReview = new AiReviewTerms(criteria, Money.of(review.path("fee").decimalValue()));
         }
-        return new Contract(ref(root), params, aiReview);
+        return new Contract(ref(root), params, aiReview, root.hasNonNull("policy")
+                ? objectMapper.convertValue(root.get("policy"), AcceptancePolicy.class) : null);
     }
 
     private JsonNode valueNode(ParameterValue value) {
@@ -114,12 +122,18 @@ public class AcceptanceJsonMapper {
     public String toJson(ExtractionRecord record) {
         ObjectNode root = refNode(record.template());
         root.put("status", record.status().name());
+        if (record.formatVersion() >= 2) {
+            root.put("formatVersion", record.formatVersion());
+            root.put("selectionOrigin", record.selectionOrigin());
+        }
         ArrayNode requirements = root.putArray("requirements");
         for (ExtractedRequirement r : record.requirements()) {
             ObjectNode node = requirements.addObject();
             node.put("text", r.text());
-            if (r.mapped()) {
+            if (r.detail() != null) node.set("detail", objectMapper.valueToTree(r.detail()));
+            if (r.mapped() || !r.params().isEmpty()) {
                 node.put("check", r.check());
+                if (r.unmappedReason() != null) node.put("unmappedReason", r.unmappedReason());
                 ObjectNode params = node.putObject("params");
                 r.params().forEach((name, value) -> params.set(name, valueNode(value)));
             } else {
@@ -134,18 +148,15 @@ public class AcceptanceJsonMapper {
         List<ExtractedRequirement> requirements = new ArrayList<>();
         for (JsonNode node : root.path("requirements")) {
             String text = node.path("text").asText();
-            if (node.hasNonNull("check")) {
-                Map<String, ParameterValue> params = new LinkedHashMap<>();
-                node.path("params").fields().forEachRemaining(e -> params.put(e.getKey(), value(e.getKey(), e.getValue())));
-                requirements.add(ExtractedRequirement.mapped(text, node.path("check").asText(), params));
-            } else {
-                requirements.add(ExtractedRequirement.unmapped(text, node.path("unmappedReason").asText(null)));
-            }
+            Map<String, ParameterValue> params = new LinkedHashMap<>();
+            node.path("params").fields().forEachRemaining(e -> params.put(e.getKey(), value(e.getKey(), e.getValue())));
+            requirements.add(new ExtractedRequirement(text, node.path("check").asText(null), params,
+                    node.path("unmappedReason").asText(null), node.has("detail")
+                    ? objectMapper.convertValue(node.get("detail"), ExtractedRequirement.CoverageDetail.class) : null));
         }
-        return new ExtractionRecord(ref(root), ExtractionStatus.valueOf(root.path("status").asText()), requirements);
+        return new ExtractionRecord(ref(root), ExtractionStatus.valueOf(root.path("status").asText()), requirements,
+                root.path("formatVersion").asInt(1), root.path("selectionOrigin").asText(null));
     }
-
-    // ---- Offer ----
 
     public String toJson(Offer offer) {
         ObjectNode root = objectMapper.createObjectNode();
@@ -156,6 +167,7 @@ public class AcceptanceJsonMapper {
             term.params().forEach((name, range) -> params.set(name, rangeNode(range)));
             terms.add(termNode);
         }
+        if (offer.acceptsPolicyOverrides()) root.put("acceptsPolicyOverrides", true);
         if (offer.acceptsAiReview()) {
             root.put("acceptsAiReview", true);
         }
@@ -176,7 +188,7 @@ public class AcceptanceJsonMapper {
         }
         JsonNode level = root.path("strictestInspectionLevel");
         return new Offer(terms, root.path("acceptsAiReview").asBoolean(false),
-                level.isTextual() ? InspectionLevel.valueOf(level.asText()) : null);
+                level.isTextual() ? InspectionLevel.valueOf(level.asText()) : null, root.path("acceptsPolicyOverrides").asBoolean());
     }
 
     private JsonNode rangeNode(ParameterRange range) {

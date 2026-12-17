@@ -1,5 +1,7 @@
 package com.hireai.controller.biz.task;
 
+import com.hireai.application.biz.acceptance.extraction.DraftPlan;
+import com.hireai.application.biz.acceptance.extraction.PlanInput;
 import com.hireai.application.biz.adjudication.validation.ValidationReadAppService;
 import com.hireai.application.biz.task.MatchPreviewAppService;
 import com.hireai.application.biz.task.SubmitContext;
@@ -26,7 +28,6 @@ import com.hireai.controller.biz.acceptance.converter.ContractRequest2ModelConve
 import com.hireai.controller.biz.acceptance.dto.ContractRequest;
 import com.hireai.application.biz.acceptance.TemplateReadAppService;
 import com.hireai.domain.biz.acceptance.contract.model.Contract;
-import com.hireai.domain.biz.task.enums.OutputFormat;
 import com.hireai.controller.biz.task.dto.RejectTaskRequest;
 import com.hireai.controller.biz.task.dto.SubmitTaskRequest;
 import com.hireai.controller.biz.task.dto.TaskDTO;
@@ -36,7 +37,6 @@ import com.hireai.controller.config.CurrentApiKeyProvider;
 import com.hireai.controller.config.CurrentUserProvider;
 import com.hireai.domain.biz.adjudication.model.ValidationReportModel;
 import com.hireai.domain.biz.task.info.DirectBookingInfo;
-import com.hireai.domain.biz.acceptance.extraction.model.ExtractionRecord;
 import com.hireai.domain.biz.task.info.TaskSubmitInfo;
 import com.hireai.domain.biz.task.model.OutputSpec;
 import com.hireai.domain.biz.task.model.TaskModel;
@@ -111,12 +111,7 @@ public class TaskController extends BaseController {
         this.templateReadAppService = templateReadAppService;
     }
 
-    /**
-     * Submits a routed task in one of two modes (spec S6, D28). Without {@code contract} (mode 1) the
-     * description is extracted onto the output spec's Template and the result adopted: submitting is
-     * acceptance, and the response's {@code extraction} says how each requirement was mapped. With a
-     * {@code contract} (mode 2) nothing is extracted. Either way the response carries the frozen Contract.
-     */
+    /** Plans and funds the task. Explicit terms take precedence. A planId reuses a server draft. */
     @PostMapping
     public WebResult<TaskDTO> submit(@Valid @RequestBody SubmitTaskRequest request,
                                      @RequestHeader(value = "Idempotency-Key", required = false)
@@ -127,7 +122,7 @@ public class TaskController extends BaseController {
         OutputSpec outputSpec = specRequest != null
                 ? new OutputSpec(specRequest.format(), specRequest.schema(), specRequest.acceptanceCriteria())
                 // Mode 1 without an output spec extracts onto text_basic; mode 2 takes the Contract's shape.
-                : contract == null ? new OutputSpec(OutputFormat.TEXT, null, null) : null;
+                : null;
         TaskSubmitInfo info = new TaskSubmitInfo(
                 clientId,
                 request.title(),
@@ -140,7 +135,7 @@ public class TaskController extends BaseController {
                 // Text Items only: documents travel only under an Engagement (ADR 0010).
                 request.items() == null ? null : request.items().stream().map(ItemInput::text).toList());
         UUID taskId = submitOrchestrationAppService.submitRouted(
-                submitContext(clientId, idempotencyKey), info);
+                submitContext(clientId, idempotencyKey).withOptions(request.options()), info);
         TaskModel task = readAppService.getForClient(taskId, clientId);
         return ok(withTemplateFallback(task).withExtraction(
                 Acceptance2DTOConverter.toDTO(readAppService.findContractExtraction(task).orElse(null))));
@@ -160,7 +155,7 @@ public class TaskController extends BaseController {
                                          @RequestHeader(value = "Idempotency-Key", required = false)
                                          String idempotencyKey) {
         UUID clientId = currentUser.currentUserId();
-        SubmitContext ctx = submitContext(clientId, idempotencyKey);
+        SubmitContext ctx = submitContext(clientId, idempotencyKey).withOptions(request.options());
         DirectBookingInfo info = new DirectBookingInfo(clientId, request.title(), request.description(),
                 Money.of(request.budget()), request.agentId(),
                 request.category() == null || request.category().isBlank() ? null : request.category(),
@@ -168,10 +163,7 @@ public class TaskController extends BaseController {
                 request.itemInputs(), request.engagementId(),
                 request.aiReview() == null ? List.of() : request.aiReview().criteria(),
                 request.inspectionLevel());
-        ExtractionRecord extraction = ContractRequest2ModelConverter.toModel(request.extraction());
-        UUID taskId = extraction == null
-                ? submitOrchestrationAppService.submitDirect(ctx, info)
-                : submitOrchestrationAppService.submitDirect(ctx, info, extraction);
+        UUID taskId = submitOrchestrationAppService.submitDirect(ctx, info);
         TaskModel task = readAppService.getForClient(taskId, clientId);
         return ok(withTemplateFallback(task).withExtraction(
                 Acceptance2DTOConverter.toDTO(readAppService.findContractExtraction(task).orElse(null))));
@@ -237,12 +229,13 @@ public class TaskController extends BaseController {
     @GetMapping("/{id}/validation")
     public WebResult<ValidationReportDTO> getValidation(@PathVariable("id") UUID id) {
         UUID clientId = currentUser.currentUserId();
-        readAppService.getForClient(id, clientId); // ownership guard (Hard Invariant #5)
+        TaskModel reviewed = readAppService.getForClient(id, clientId);
         List<ValidationReportModel> history = validationReadAppService.historyForTask(id);
         if (history.isEmpty()) {
             throw new DomainException(ResultCode.NOT_FOUND, "No validation report for task: " + id);
         }
-        return ok(ValidationReport2DTOConverter.toDTO(history, validationReadAppService.maxReworks()));
+        return ok(ValidationReport2DTOConverter.toDTO(history, reviewed.contract() != null && reviewed.contract().policy() != null
+                ? reviewed.contract().policy().maxReworks() : validationReadAppService.maxReworks()));
     }
 
     /** The task's dispatch history (#75), owner-only: another client gets 404, not the rows. */
@@ -289,12 +282,14 @@ public class TaskController extends BaseController {
         return TaskModel2DTOConverter.toDTO(task, readAppService.findBookedAgentId(task).orElse(null),
                 readAppService.findReviewWindow(task).orElse(null),
                 rejectionAppService.findLatest(task.id()).orElse(null), null, readAppService.findItems(task), true,
-                readAppService.findSettlementRecord(task));
+                readAppService.findSettlementRecord(task))
+                .withExtraction(Acceptance2DTOConverter.toDTO(readAppService.findContractExtraction(task).orElse(null)));
     }
 
     /** A task with the amounts its recorded settlements say. */
     private TaskDTO settled(TaskModel task) {
-        return TaskModel2DTOConverter.toDTO(task, readAppService.findSettlementRecord(task));
+        return TaskModel2DTOConverter.toDTO(task, readAppService.findSettlementRecord(task))
+                .withExtraction(Acceptance2DTOConverter.toDTO(readAppService.findContractExtraction(task).orElse(null)));
     }
 
     @PostMapping("/{id}/reject")
@@ -339,9 +334,19 @@ public class TaskController extends BaseController {
      */
     @PostMapping("/match-preview")
     public WebResult<MatchPreviewDTO> matchPreview(@Valid @RequestBody MatchPreviewRequest request) {
+        Contract contract = contractOf(request.contract());
+        DraftPlan planned = null;
+        if (request.planId() != null || request.aiReview() != null || request.fillUnset()
+                || request.template() != null || request.removed() != null || contract != null && contract.policy() != null) {
+            var input = new PlanInput(currentUser.currentUserId(), currentApiKey.current().isPresent(), request.title(),
+                    request.description(), request.category(), Money.of(request.budget()), request.deadlineSeconds(),
+                    null, null, null, null, null, contract, request.options());
+            planned = submitOrchestrationAppService.preview(input);
+            contract = planned.contract();
+        }
         return ok(MatchPreview2DTOConverter.toDTO(matchPreviewAppService.preview(
                 request.title(), request.description(), request.category(), Money.of(request.budget()), excludedAgents(request.exclude()),
-                request.deadlineSeconds(), contractOf(request.contract()))));
+                request.deadlineSeconds(), contract)).withPlan(planned == null ? null : Acceptance2DTOConverter.toDTO(planned)));
     }
 
     private static Set<UUID> excludedAgents(List<UUID> exclude) {

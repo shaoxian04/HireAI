@@ -287,7 +287,7 @@ public class AiReviewAppServiceImpl implements AiReviewAppService {
         log.warn("Task {}: AI Review unavailable after {} attempt(s); fee {} refunded", task.id(),
                 failed.attempts(), failed.fee());
         if (failed.decisive() && task.status() == TaskStatus.PENDING_REVIEW) {
-            taskRepository.stampReviewDeadline(task.id(), reviewWindow.closesAt(clock.instant()));
+            taskRepository.stampReviewDeadline(task.id(), reviewWindow.forContract(task.contract()).closesAt(clock.instant()));
             taskRepository.stampReviewReason(task.id(), AI_REVIEW_UNAVAILABLE);
             log.info("API task {}: no usable AI Review verdict; it waits for the Client's review", task.id());
         }

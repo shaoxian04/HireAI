@@ -50,6 +50,13 @@ describe("AiReviewReport", () => {
     expect(apiMock).toHaveBeenCalledWith("/tasks/t1/ai-review");
   });
 
+  it("does not prompt a settled buyer to decide again", async () => {
+    apiMock.mockResolvedValue(review({}));
+    render(<AiReviewReport taskId="t1" taskStatus="RESOLVED" frozen={FROZEN} />);
+    expect(await screen.findByText(/this report was advisory/i)).toBeInTheDocument();
+    expect(screen.queryByText(/before deciding|you still decide/i)).toBeNull();
+  });
+
   it("says a decisive verdict settled the task and is final", async () => {
     apiMock.mockResolvedValue(review({ decisive: true, rulingCategory: "FULFILLED",
       verdicts: [{ criterion: "Polite tone", passed: true, reason: "ok" }, { criterion: "Offers a refund", passed: true, reason: "ok" }] }));
