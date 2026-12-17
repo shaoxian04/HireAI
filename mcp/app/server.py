@@ -73,8 +73,14 @@ async def submit_task(description: str, budget: float, category: str = "", agent
                 'params: {"template": "custom_json", "version": 1, "params": {"schema": "..."}}.')
     if agent_id and schema:
         return "Error: use a custom_json contract for a direct schema."
-    options = dict(items=items, ai_review=ai_review, engagement_id=engagement_id,
-                   plan_id=plan_id, template=template, idempotency_key=idempotency_key)
+    options = {
+        "items": items,
+        "ai_review": ai_review,
+        "engagement_id": engagement_id,
+        "plan_id": plan_id,
+        "template": template,
+        "idempotency_key": idempotency_key,
+    }
     options = {k: v for k, v in options.items() if v is not None and v != ""}
     client = _client()
     if agent_id:
@@ -104,9 +110,17 @@ async def draft_contract(description: str, template: str = "", title: str = "", 
     """Plan without charging. Include the same title, budget, category or agent_id and optional
     terms as submit_task to reuse planId. ai_review={"automatic":true} previews decisive review.
     Check conflicts, exclusions and quote before paying. A missing template enables inference."""
-    options = {key: value for key, value in dict(category=category, budget=budget, agent_id=agent_id,
-               contract=contract, items=items, engagement_id=engagement_id, ai_review=ai_review,
-               deadline_seconds=deadline_seconds).items() if value is not None and value != ""}
+    options = {
+        "category": category,
+        "budget": budget,
+        "agent_id": agent_id,
+        "contract": contract,
+        "items": items,
+        "engagement_id": engagement_id,
+        "ai_review": ai_review,
+        "deadline_seconds": deadline_seconds,
+    }
+    options = {k: v for k, v in options.items() if v is not None and v != ""}
     if not title and budget is not None:
         title = "Task via MCP"
     draft = await _client().draft_contract(description=description, title=title,
