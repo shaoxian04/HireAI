@@ -164,7 +164,7 @@ public class TaskReviewAppServiceImpl implements TaskReviewAppService {
         List<RejectionModel> earlier = rejectionRepository.findByTaskId(taskId);
         boolean revisedBefore = earlier.stream().anyMatch(r -> r.response() == AgentResponse.REVISE);
         RejectionModel round = RejectionModel.open(taskId, earlier.size() + 1, reasonCategory, reason,
-                !revisedBefore, clock.instant(), rejectionWindows);
+                !revisedBefore, clock.instant(), rejectionWindows.forContract(task.contract()));
         taskRepository.save(awaiting);
         rejectionRepository.save(round);
         // The notice goes out after commit, so an Agent never hears of a rejection that rolled back.

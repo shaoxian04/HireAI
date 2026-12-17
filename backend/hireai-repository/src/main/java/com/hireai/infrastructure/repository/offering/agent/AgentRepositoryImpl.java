@@ -54,7 +54,7 @@ public class AgentRepositoryImpl implements AgentRepository {
         if (version != null && versionJpa.findById(version.id()).isEmpty()) {
             versionJpa.save(new AgentVersionDO(
                     version.id(), version.agentId(), version.versionNumber(),
-                    outputSpecJsonMapper.toJson(version.outputSpec()),
+                    acceptanceJsonMapper.toJson(version.defaultContract()), version.outputSpec().acceptanceCriteria(),
                     acceptanceJsonMapper.toJson(version.offer()),
                     version.capabilityCategories(), version.webhookUrl(),
                     version.maxExecutionSeconds(), version.maxConcurrent(), version.pricing().price(),
@@ -72,7 +72,7 @@ public class AgentRepositoryImpl implements AgentRepository {
         // 2. insert the new ACTIVE version (the prior one is retained as DEPRECATED history).
         versionJpa.save(new AgentVersionDO(
                 v.id(), v.agentId(), v.versionNumber(),
-                outputSpecJsonMapper.toJson(v.outputSpec()),
+                acceptanceJsonMapper.toJson(v.defaultContract()), v.outputSpec().acceptanceCriteria(),
                 acceptanceJsonMapper.toJson(v.offer()),
                 v.capabilityCategories(), v.webhookUrl(),
                 v.maxExecutionSeconds(), v.maxConcurrent(), v.pricing().price(),
@@ -204,7 +204,8 @@ public class AgentRepositoryImpl implements AgentRepository {
     private AgentVersionModel toVersionModel(AgentVersionDO entity) {
         return new AgentVersionModel(
                 entity.getId(), entity.getAgentId(), entity.getVersionNumber(),
-                outputSpecJsonMapper.fromJson(entity.getOutputSpec()),
+                outputSpecJsonMapper.fromJson(entity.getDelivery()),
+                acceptanceJsonMapper.contractFromJson(entity.getDefaultContract()),
                 acceptanceJsonMapper.offerFromJson(entity.getOffer()),
                 entity.getCapabilityCategories(), entity.getWebhookUrl(),
                 entity.getMaxExecutionSeconds(), entity.getMaxConcurrent(), Pricing.of(entity.getPrice()),

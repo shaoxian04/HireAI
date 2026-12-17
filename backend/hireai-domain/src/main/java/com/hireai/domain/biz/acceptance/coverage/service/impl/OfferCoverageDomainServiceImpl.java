@@ -31,6 +31,10 @@ public class OfferCoverageDomainServiceImpl implements OfferCoverageDomainServic
         }
         List<String> blocking = new ArrayList<>();
         // Contract params are held sorted by name, so the blockers come out in name order.
+        if (contract.policy() != null && contract.policy().customized() && !offer.acceptsPolicyOverrides()) {
+            blocking.add("policy");
+        }
+        if (contract.aiReview() != null && !offer.acceptsAiReview()) blocking.add("aiReview");
         for (Map.Entry<String, ParameterValue> entry : contract.params().entrySet()) {
             ParameterComparison comparison = comparisonOf(template, entry.getKey());
             ParameterRange range = term.get().params().get(entry.getKey());

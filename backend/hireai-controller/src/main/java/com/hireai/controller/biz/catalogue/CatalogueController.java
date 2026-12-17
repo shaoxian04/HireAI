@@ -69,6 +69,7 @@ public class CatalogueController extends BaseController {
                 row.galleryUrls(),
                 new AgentProfileDTO.OutputSpecDTO(
                         spec.format().name(), spec.schema(), spec.acceptanceCriteria()),
+                Acceptance2DTOConverter.toDTO(acceptanceJsonMapper.defaultContractFromDelivery(row.outputSpecJson())),
                 Acceptance2DTOConverter.toDTO(acceptanceJsonMapper.offerFromJson(row.offerJson()), row.card().price()),
                 new AgentProfileDTO.StatsDTO(
                         requests, row.completedCount(), successRate, row.avgTurnaroundSeconds(),

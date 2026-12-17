@@ -87,7 +87,7 @@ class OfferCoverageIntegrationTest extends WholeAppIntegrationTest {
             JsonNode draft = post("/api/contracts/draft", """
                     {"title":"Totals","description":"Return the totals as JSON, under 300 characters."}""");
             assertThat(draft.path("contract").path("template").asText()).isEqualTo("text_basic");
-            assertThat(draft.path("contract").path("params").path("max_length").asInt()).isEqualTo(300);
+            assertThat(draft.path("contract").path("params").path("max_length").asInt()).isEqualTo(299);
         } finally {
             llm.reset();
         }

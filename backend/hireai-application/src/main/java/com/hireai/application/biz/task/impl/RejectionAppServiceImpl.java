@@ -105,7 +105,7 @@ public class RejectionAppServiceImpl implements RejectionAppService {
         }
         RejectionModel rejection = requireLatest(taskId);
         Instant now = clock.instant();
-        RejectionModel responded = rejection.respond(response.action(), response.reason(), now, windows);
+        RejectionModel responded = rejection.respond(response.action(), response.reason(), now, windows.forContract(task.contract()));
 
         switch (response.action()) {
             case REVISE -> revise(task, rejection, responded, response);
@@ -193,7 +193,7 @@ public class RejectionAppServiceImpl implements RejectionAppService {
         if (!rejection.isAwaitingResponse() || !rejection.responseWindowClosed(now)) {
             return;
         }
-        RejectionModel stoodBy = rejection.standBySilently(now, windows);
+        RejectionModel stoodBy = rejection.standBySilently(now, windows.forContract(task.contract()));
         rejectionRepository.save(stoodBy);
         taskRepository.save(task.awaitClientDecision());
         log.info("Task {}: no response from the Agent by {}; counted as standing by. The Client decides until {}",

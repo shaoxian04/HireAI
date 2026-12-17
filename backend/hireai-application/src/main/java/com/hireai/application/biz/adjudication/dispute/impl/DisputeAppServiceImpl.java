@@ -273,11 +273,13 @@ public class DisputeAppServiceImpl implements DisputeAppService {
             // Only an AI ruling costs anything to the parties: when the arbitrator failed and the admin ruled
             // without one, nobody pays it (owner decision on #87).
             settlementWriteAppService.chargeArbitrationCost(dispute.id(), task.id(), task.clientId(), builderId,
-                    dispute.hasAiRuling(), feeSchedule.arbitrationCost(), task.budget(), payers);
+                    dispute.hasAiRuling(), feeSchedule.arbitrationCost(), task.budget(), payers,
+                    task.contract() == null || task.contract().policy() == null ? null : task.contract().policy().arbitrationCap());
         }
         if (dispute.appealedBy() != null && feeSchedule.appealFee().isPositive()) {
             settlementWriteAppService.chargeDisputeFee(dispute.id(), task.id(), task.clientId(), builderId,
-                    DisputeFeeType.APPEAL_FEE, feeSchedule.appealFee(), task.budget(), payers);
+                    DisputeFeeType.APPEAL_FEE, feeSchedule.appealFee(), task.budget(), payers,
+                    task.contract() == null || task.contract().policy() == null ? null : task.contract().policy().arbitrationCap());
         }
     }
 

@@ -1,5 +1,6 @@
 package com.hireai.application.biz.ledger.settlement.impl;
 
+import com.hireai.domain.biz.ledger.settlement.service.impl.DisputeFeeDomainServiceImpl;
 import com.hireai.application.biz.ledger.settlement.SettlementWriteAppService;
 import com.hireai.domain.biz.adjudication.enums.DisputeParty;
 import com.hireai.domain.biz.ledger.settlement.enums.DisputeFeeType;
@@ -72,9 +73,9 @@ public class SettlementWriteAppServiceImpl implements SettlementWriteAppService 
     @Override
     public DisputeFeeCharge chargeDisputeFee(UUID disputeId, UUID taskId, UUID clientId, UUID builderId,
                                              DisputeFeeType type, Money fullCost, Money itemPrice,
-                                             Set<DisputeParty> payers) {
+                                             Set<DisputeParty> payers, java.math.BigDecimal frozenCap) {
         DisputeFeeCharge charge = withBothWallets(clientId, builderId, (client, builder) ->
-                disputeFeeDomainService.charge(type, fullCost, itemPrice, payers,
+                (frozenCap == null ? disputeFeeDomainService : new DisputeFeeDomainServiceImpl(frozenCap)).charge(type, fullCost, itemPrice, payers,
                 client, builder, taskId, "dispute-fee-" + disputeId));
         disputeFeeRepository.append(disputeId, taskId, charge);
         return charge;
@@ -83,9 +84,9 @@ public class SettlementWriteAppServiceImpl implements SettlementWriteAppService 
     @Override
     public DisputeFeeCharge chargeArbitrationCost(UUID disputeId, UUID taskId, UUID clientId, UUID builderId,
                                                   boolean aiRulingRecorded, Money fullCost, Money itemPrice,
-                                                  Set<DisputeParty> payers) {
+                                                  Set<DisputeParty> payers, java.math.BigDecimal frozenCap) {
         DisputeFeeCharge charge = withBothWallets(clientId, builderId, (client, builder) ->
-                disputeFeeDomainService.chargeArbitrationCost(aiRulingRecorded, fullCost, itemPrice, payers,
+                (frozenCap == null ? disputeFeeDomainService : new DisputeFeeDomainServiceImpl(frozenCap)).chargeArbitrationCost(aiRulingRecorded, fullCost, itemPrice, payers,
                         client, builder, taskId, "dispute-fee-" + disputeId));
         disputeFeeRepository.append(disputeId, taskId, charge);
         return charge;

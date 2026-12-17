@@ -10,8 +10,10 @@ public class AgentRegisterDomainServiceImpl implements AgentRegisterDomainServic
 
     @Override
     public AgentModel register(AgentRegisterInfo info) {
-        return AgentModel.register(info.ownerId(), info.name(), info.outputSpec(),
+        AgentModel agent = AgentModel.register(info.ownerId(), info.name(), info.outputSpec(),
                 info.capabilityCategories(), info.webhookUrl(), info.maxExecutionSeconds(),
                 Pricing.of(info.price()), info.maxConcurrent());
+        return info.defaultContract() == null ? agent : agent.declaring(agent.currentVersion()
+                .declaring(info.defaultContract(), info.outputSpec(), info.offer()));
     }
 }

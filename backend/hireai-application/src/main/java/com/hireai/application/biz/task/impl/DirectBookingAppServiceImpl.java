@@ -1,5 +1,7 @@
 package com.hireai.application.biz.task.impl;
 
+import com.hireai.application.biz.acceptance.extraction.impl.PolicyDefaults;
+import com.hireai.domain.biz.acceptance.aireview.model.AiReviewTerms;
 import com.hireai.application.biz.acceptance.TemplateReadAppService;
 import com.hireai.application.biz.acceptance.engagement.EngagementAppService;
 import com.hireai.application.biz.acceptance.source.SourceSnapshotAppService;
@@ -73,9 +75,15 @@ public class DirectBookingAppServiceImpl implements DirectBookingAppService {
     private final AiReviewPolicy aiReviewPolicy;
     /** Records a multi-Item booking's chosen inspection level (spec S8) in the booking transaction. */
     private final InspectionRepository inspectionRepository;
+    private final PolicyDefaults defaults;
 
     @Override
     public UUID book(DirectBookingInfo booked) {
+        return book(booked, null);
+    }
+
+    @Override
+    public UUID book(DirectBookingInfo booked, UUID expectedVersionId) {
         DirectBookingInfo info = booked;
         AgentModel agent = agentRepository.findById(info.agentId())
                 .orElseThrow(this::notFound);
@@ -89,6 +97,8 @@ public class DirectBookingAppServiceImpl implements DirectBookingAppService {
         }
 
         // Pricing rule (budget >= price) is owned by the agent version.
+        if (expectedVersionId != null && !expectedVersionId.equals(agent.currentVersionId()))
+            throw new DomainException(ResultCode.STALE_PLAN, "Agent version changed. Refresh your plan.");
         agent.currentVersion().assertAffordable(info.budget());
         if (info.deadlineSeconds() != null) {
             // A booking never substitutes another Agent: one that can't finish in time is a 400 now.
@@ -101,7 +111,7 @@ public class DirectBookingAppServiceImpl implements DirectBookingAppService {
         // The booking would freeze it as the Contract; say whose schema it is, rather than the
         // request-field message the submit check gives.
         try {
-            validationDomainService.requireCheckable(agent.currentVersion().outputSpec().toContract());
+            validationDomainService.requireCheckable(agent.currentVersion().defaultContract());
         } catch (DomainException e) {
             throw new DomainException(ResultCode.VALIDATION_ERROR, "This Agent's output schema is not a "
                     + "valid JSON Schema, so its results could not be checked and it can't be booked. "
@@ -145,8 +155,14 @@ public class DirectBookingAppServiceImpl implements DirectBookingAppService {
             }
             // Priced from the Item's type and the criteria, offered only within the gate and when the
             // Offer accepts it (D37), then frozen with the Contract: never switched on mid-task (D5).
-            frozen = frozen.withAiReview(aiReviewPolicy.termsFor(terms.template().outputShape(),
-                    info.aiReviewCriteria(), info.budget(), agent.currentVersion().offer().acceptsAiReview()));
+            var quote = aiReviewPolicy.quote(terms.template().outputShape(), frozen, info.aiReviewCriteria().size(),
+                    Money.of(agent.currentVersion().pricing().price()), agent.currentVersion().offer().acceptsAiReview());
+            if (!quote.available()) throw new DomainException(ResultCode.REVIEW_REFUSED, quote.reason());
+            var purchase = new AiReviewTerms(info.aiReviewCriteria(), quote.fee());
+            if (frozen.aiReview() != null && !purchase.equals(frozen.aiReview())) {
+                throw new DomainException(ResultCode.STALE_PLAN, "AI Review changed. Refresh your plan.");
+            }
+            frozen = frozen.withAiReview(purchase);
         }
 
         // The frozen Contract is the task's binding contract (Invariant #4). The output spec only describes
@@ -183,8 +199,9 @@ public class DirectBookingAppServiceImpl implements DirectBookingAppService {
         if (!agent.isActive() || !isListed(agent.id())) {
             throw notFound();
         }
-        ContractTerms terms = coveredTerms(agent, contract);
-        return aiReviewPolicy.quote(terms.template().outputShape(), criteria, budget,
+        Contract requested = contract == null ? agent.currentVersion().defaultContract() : contract;
+        ContractTerms terms = coveredTerms(agent, requested.withPolicy(defaults.resolve(requested.policy())));
+        return aiReviewPolicy.quote(terms.template().outputShape(), terms.contract(), criteria, Money.of(agent.currentVersion().pricing().price()),
                 agent.currentVersion().offer().acceptsAiReview());
     }
 
@@ -195,11 +212,13 @@ public class DirectBookingAppServiceImpl implements DirectBookingAppService {
      * it, or the Agent would be held to terms it never offered.
      */
     private ContractTerms coveredTerms(AgentModel agent, Contract contract) {
-        Contract requested = contract != null ? contract : agent.currentVersion().outputSpec().toContract();
+        Contract requested = contract != null ? contract : agent.currentVersion().defaultContract();
         Offer offer = agent.currentVersion().offer();
         ContractResolution resolution = templateReadAppService.resolveNew(requested, t ->
                 offerCoverageDomainService.coverage(t.template(), t.contract(), offer).covered());
         ContractTerms terms = resolution.terms();
+        if (requested.policy() != null && !requested.equals(terms.contract()))
+            throw new DomainException(ResultCode.STALE_PLAN, "Template changed. Refresh your plan.");
         Coverage coverage = offerCoverageDomainService.coverage(terms.template(), terms.contract(), offer);
         if (!coverage.covered()) {
             throw new DomainException(ResultCode.VALIDATION_ERROR, coverage.templateOffered()

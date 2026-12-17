@@ -104,8 +104,8 @@ public class DisputeReadAppServiceImpl implements DisputeReadAppService {
         // The round that led to arbitration: the Agent stood by its result (D20).
         Optional<RejectionModel> round = rejectionRepository.findLatestByTaskId(task.id());
         return new DisputeOutcomeView(dispute, task.title(), task.budget(), sides, dispute.partiesWhoMayAppeal(), appealDeadline,
-                dispute.arbitrationCostWaived() ? Money.ZERO : feeSchedule.arbitrationCostFor(task.budget()),
-                feeSchedule.appealFeeFor(task.budget()),
+                dispute.arbitrationCostWaived() ? Money.ZERO : feeSchedule.forContract(task.contract()).arbitrationCostFor(task.budget()),
+                feeSchedule.forContract(task.contract()).appealFeeFor(task.budget()),
                 disputeFeeRepository.findByDisputeId(dispute.id()),
                 round.map(RejectionModel::reason).orElse(task.rejectionReason()),
                 round.map(RejectionModel::response).orElse(null),

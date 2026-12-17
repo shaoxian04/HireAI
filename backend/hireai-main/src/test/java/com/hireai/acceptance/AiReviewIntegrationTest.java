@@ -95,6 +95,7 @@ class AiReviewIntegrationTest extends WholeAppIntegrationTest {
         assertThat(offered.path("maxCriteria").asInt()).isEqualTo(5);
 
         // At 2.99 the gate is 0.29: a 0.30 review would cost more than 10% of the work.
+        jdbc.update("UPDATE agent_versions SET price = 2.99 WHERE agent_id = ?", agentId);
         JsonNode tooDear = post("/api/tasks/direct/ai-review-quote",
                 "{\"agentId\":\"" + agentId + "\",\"budget\":2.99,\"criteria\":2}");
         assertThat(tooDear.path("available").asBoolean()).isFalse();
@@ -114,6 +115,7 @@ class AiReviewIntegrationTest extends WholeAppIntegrationTest {
         assertThat(postRaw("/api/tasks/direct", booking(unflagged, "10.00", "Polite tone")).statusCode())
                 .isEqualTo(400);
         UUID flagged = seedTextAgent(TEXT_OFFER, "https://agent.example/run4");
+        jdbc.update("UPDATE agent_versions SET price = 2.99 WHERE agent_id = ?", flagged);
         assertThat(postRaw("/api/tasks/direct", booking(flagged, "2.99", "Polite tone", "Mentions the refund"))
                 .statusCode()).isEqualTo(400);
         assertThat(available()).isEqualByComparingTo(before);
@@ -497,7 +499,7 @@ class AiReviewIntegrationTest extends WholeAppIntegrationTest {
         jdbc.update("INSERT INTO agent_versions (id, agent_id, version_number, output_spec, capability_categories, "
                         + "webhook_url, max_execution_seconds, price, offer) "
                         + "VALUES (?, ?, 1, ?::jsonb, ?, ?, 60, ?, ?::jsonb)",
-                versionId, agentId, outputSpec, new String[]{uniqueCategory()}, webhookUrl, new BigDecimal("2.00"),
+                versionId, agentId, outputSpec, new String[]{uniqueCategory()}, webhookUrl, new BigDecimal("10.00"),
                 offer);
         return agentId;
     }

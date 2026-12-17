@@ -133,7 +133,17 @@ export interface TemplateParameterDTO {
 export type ContractValue = number | string | string[] | boolean;
 
 /** The Contract a Task froze at submit. */
+export interface AcceptancePolicy {
+  reviewSeconds: number;
+  responseSeconds: number;
+  decisionSeconds: number;
+  maxReworks: number;
+  arbitrationCap: number;
+  reviewCap: number;
+}
+
 export interface ContractDTO {
+  policy?: Partial<AcceptancePolicy>;
   template: string;
   version: number;
   params: Record<string, ContractValue>;
@@ -176,6 +186,7 @@ export type OfferRange = { bound: number } | { oneOf: string[] } | { any: true }
 
 /** An agent version's Offer: its price and the Templates and ranges it accepts. */
 export interface OfferDTO {
+  acceptsPolicyOverrides?: boolean;
   price: number;
   terms: { template: string; version: number; params: Record<string, OfferRange> }[];
   /** Clients may book an AI Review of this agent's results (final on API/MCP). */
@@ -187,6 +198,7 @@ export interface OfferDTO {
 // ── Agents ──
 
 export interface AgentVersionDTO {
+  defaultContract?: ContractDTO;
   outputSpec: OutputSpecDTO;
   /** The version's Offer (absent only in old fixtures). */
   offer?: OfferDTO;
@@ -224,7 +236,9 @@ export interface SigningSecretDTO {
 
 export interface CreateAgentRequest {
   name: string;
-  outputSpec: OutputSpecDTO;
+  defaultContract: ContractDTO;
+  deliveryDescription: string;
+  offer: Omit<OfferDTO, "price">;
   capabilityCategories: string[];
   webhookUrl: string;
   maxExecutionSeconds: number;
@@ -288,7 +302,7 @@ export interface TaskDTO {
    * AI_REVIEW_UNAVAILABLE (a decisive AI Review gave no usable verdict). Absent otherwise.
    */
   reviewReason?: "ANOMALY" | "UNDECIDED" | "AI_REVIEW_UNAVAILABLE";
-  /** What requirement extraction made of the description, on a description-only submit (#100). */
+  /** Server-planned requirement coverage, when recorded. */
   extraction?: ExtractionDTO | null;
 }
 
@@ -298,6 +312,13 @@ export interface TaskDTO {
  * checked automatically: the Client judges it (or AI Review, or arbitration as evidence).
  */
 export interface RequirementDTO {
+  id?: string;
+  classification?: string;
+  method?: "AUTOMATIC_CHECK" | "AI_REVIEW" | "CLIENT_REVIEW" | "UNVERIFIED";
+  criterion?: string;
+  criterionIndex?: number;
+  origin?: string;
+  state?: string;
   text: string;
   mapped: boolean;
   check?: string;
@@ -309,6 +330,8 @@ export interface RequirementDTO {
 export type ExtractionStatus = "EXTRACTED" | "UNAVAILABLE";
 
 export interface ExtractionDTO {
+  formatVersion?: number;
+  selectionOrigin?: string;
   template: string;
   version: number;
   status: ExtractionStatus;
@@ -317,6 +340,13 @@ export interface ExtractionDTO {
 
 /** `POST /contracts/draft`: the Contract a description would be held to. Creates and freezes nothing. */
 export interface ContractDraftDTO {
+  planId: string;
+  versionId?: string;
+  expiresAt: string;
+  conflicts: string[];
+  reviewReason?: string;
+  quote?: { fee: number; maxFee: number; available: boolean; reason?: string;
+    sizeBasis: string; size?: number; band: string; conditional: boolean };
   contract: ContractDTO;
   extraction: ExtractionDTO;
 }
@@ -480,6 +510,7 @@ export interface CatalogueStatsDTO {
 }
 
 export interface AgentProfileDTO {
+  defaultContract?: ContractDTO;
   card: AgentCardDTO;
   description: string | null;
   sampleOutput: string | null;
@@ -500,7 +531,17 @@ export interface CategoryCountDTO {
 
 // ── Direct booking ──
 
+export interface ReviewSelection {
+  criteria: string[];
+  automatic?: boolean;
+  excluded?: string[];
+  edits?: Record<string, string>;
+}
+
 export interface DirectBookRequest {
+  planId?: string;
+  fillUnset?: boolean;
+  removed?: string[];
   title: string;
   description: string;
   budget: number;
@@ -511,10 +552,8 @@ export interface DirectBookRequest {
   deadlineSeconds?: number;
   /** Optional: the Contract to book under; the agent's Offer must cover it, and it is frozen on the task. */
   contract?: ContractDTO;
-  /** Optional, with `contract`: the draft's extraction the booking was made from, kept on the task (D7). */
-  extraction?: ExtractionDTO;
   /**
-   * Optional: a multi-Item Task's Items (2+). A string is a text Item; `{ sourceId }` is an Item whose
+   * Optional: a multi-Item Task's Items (1–1000). A string is a text Item; `{ sourceId }` is an Item whose
    * input is a document uploaded to the Engagement (`input` defaults to its file name). With Items,
    * `budget` is the price of one Item.
    */
@@ -522,7 +561,7 @@ export interface DirectBookRequest {
   /** Optional: book under your Engagement with this agent; required for document Items (ADR 0010). */
   engagementId?: string;
   /** Optional: an AI Review of these criteria, priced and frozen at booking. */
-  aiReview?: { criteria: string[] };
+  aiReview?: ReviewSelection;
   /** Optional, with Items (#105): the sampling level, "II" (default) or "III" when the agent's Offer allows it. */
   inspectionLevel?: InspectionLevel;
 }
@@ -879,6 +918,7 @@ export interface DispatchAttemptDTO {
  * `deadlineSeconds` is accepted by the backend but does not filter the shortlist yet (#83).
  */
 export interface MatchPreviewRequest {
+  planId?: string;
   title: string;
   description: string;
   category: string;

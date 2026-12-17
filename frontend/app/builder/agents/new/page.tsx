@@ -19,7 +19,10 @@ import { AppShell } from "@/components/AppShell";
 import { setFlash } from "@/lib/flash";
 import { CategoryPicker } from "@/components/CategoryPicker";
 import { EMPTY_OUTPUT_SPEC, OutputSpecFields } from "@/lib/outputSpecFields";
-import type { CreateAgentRequest, OutputSpecDTO, RegisteredAgentDTO } from "@/lib/types";
+import { ContractTermsField } from "@/components/ContractTermsField";
+import { useTemplates } from "@/components/AcceptanceTerms";
+import { OfferEditor, offerDraftOf, ownContractOf, offerTermsFromDraft, offerDraftProblems, type OfferDraft } from "@/components/OfferEditor";
+import type { ContractDTO, CreateAgentRequest, OutputSpecDTO, RegisteredAgentDTO } from "@/lib/types";
 import { Button, Field, Input } from "@/components/ui";
 import { PageHeader } from "@/components/PageHeader";
 import { MAX_EXECUTION_HINT, MAX_EXECUTION_SECONDS } from "@/lib/agentLimits";
@@ -35,6 +38,11 @@ function RegisterAgent() {
   const [maxExecutionSeconds, setMaxExecutionSeconds] = useState("60");
   const [price, setPrice] = useState("10");
   const [maxConcurrent, setMaxConcurrent] = useState("5");
+  const [advanced, setAdvanced] = useState<ContractDTO | null>(null);
+  const [custom, setCustom] = useState<OfferDraft | null>(null);
+  const [review, setReview] = useState(false);
+  const [policy, setPolicy] = useState(false);
+  const templates = useTemplates(true);
   const [outputSpec, setOutputSpec] =
     useState<OutputSpecDTO>(EMPTY_OUTPUT_SPEC);
   const [error, setError] = useState<FormError | null>(null);
@@ -44,6 +52,22 @@ function RegisterAgent() {
   // The signing secret comes back once, in the registration response; show it before leaving.
   const [registered, setRegistered] = useState<RegisteredAgentDTO | null>(null);
   useFocusOnFieldError(error, { maxExecutionSeconds: "maxExec", capabilityCategories: "categories" });
+
+  const generic = ownContractOf(outputSpec);
+  const own = advanced ? { ref: advanced.template + "@" + advanced.version,
+    params: Object.fromEntries(Object.entries(advanced.params).filter((v): v is [string,string] => typeof v[1] === "string")) }
+    : generic;
+  const initialOffer = offerDraftOf(undefined, own);
+  if (!custom && advanced) {
+    for (const [name, value] of Object.entries(advanced.params)) {
+      if (typeof value === "number") initialOffer[own.ref][name] = {mode:"bound", value:String(value)};
+      if (Array.isArray(value)) initialOffer[own.ref][name] = {mode:"oneOf", values:value};
+      if (value === true) initialOffer[own.ref][name] = {mode:"flag"};
+    }
+  }
+  const offerDraft = custom ?? initialOffer;
+  const choices = templates.status === "ready" ? [...templates.byRef.values()] : [];
+  const problems = offerDraftProblems(offerDraft, choices);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -79,6 +103,10 @@ function RegisterAgent() {
       setError({ field: "maxConcurrent", message: "Enter how many tasks it can run at once" });
       return;
     }
+    if (Object.keys(problems).length) {
+      setError({ field: null, message: "Check the offer ranges before registering." });
+      return;
+    }
     setSubmitting(true);
     const body: CreateAgentRequest = {
       name,
@@ -88,7 +116,9 @@ function RegisterAgent() {
       maxExecutionSeconds: maxExecutionSecondsNum,
       price: priceNum,
       maxConcurrent: maxConcurrentNum,
-      outputSpec,
+      defaultContract: advanced ?? { template: own.ref.split("@")[0], version: Number(own.ref.split("@")[1]), params: own.params },
+      deliveryDescription: outputSpec.acceptanceCriteria ?? "",
+      offer: { terms: offerTermsFromDraft(offerDraft, choices), acceptsAiReview: review, acceptsPolicyOverrides: policy },
     };
     try {
       const res = await api<RegisteredAgentDTO>("/agents", {
@@ -215,11 +245,38 @@ function RegisterAgent() {
           </div>
           <div className="docket-tear" />
           <div className="space-y-4 bg-surface-2 p-6">
-            <OutputSpecFields
+            <label className="flex gap-2 text-sm font-medium">
+              <input type="checkbox" checked={!!advanced} onChange={event => {
+                setCustom(null);
+                setAdvanced(event.target.checked ? {template: generic.ref.split("@")[0], version: Number(generic.ref.split("@")[1]), params:generic.params} : null);
+              }} />
+              Choose a template and default checks
+            </label>
+            {advanced ? <>
+              <ContractTermsField builder templates={templates} value={advanced}
+                onChange={next => {setAdvanced(next); setCustom(null); clearFieldError();}} />
+              <Field label="Delivery description" htmlFor="delivery">
+                <Input id="delivery" maxLength={5000} value={outputSpec.acceptanceCriteria ?? ""}
+                  onChange={e=>setOutputSpec({...outputSpec,acceptanceCriteria:e.target.value})} />
+              </Field>
+            </> : <OutputSpecFields
               value={outputSpec}
-              onChange={(next) => { setOutputSpec(next); clearFieldError(); }}
+              onChange={(next) => {
+                if (outputSpec.format !== next.format || outputSpec.schema !== next.schema) setCustom(null);
+                setOutputSpec(next);
+                clearFieldError();
+              }}
               schemaError={errorFor(error, "outputSpec.schema")}
-            />
+            />}
+            <details className="space-y-3">
+              <summary className="cursor-pointer text-sm font-semibold">Offer and additional output types</summary>
+              <p className="text-sm text-muted">Your default is included. Changing its format or schema resets the ranges.</p>
+              <OfferEditor templates={choices} value={offerDraft} own={own} problems={problems} onChange={setCustom} />
+            </details>
+            <label className="flex gap-2 text-sm"><input type="checkbox" checked={review} onChange={e => setReview(e.target.checked)} />
+              Accept AI Review (decisive on API and MCP)</label>
+            <label className="flex gap-2 text-sm"><input type="checkbox" checked={policy} onChange={e => setPolicy(e.target.checked)} />
+              Accept custom windows, rework limits and fee caps</label>
             {error && !error.field && (
               <p
                 role="alert"

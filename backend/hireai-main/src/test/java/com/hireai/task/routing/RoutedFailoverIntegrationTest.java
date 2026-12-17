@@ -1,5 +1,7 @@
 package com.hireai.task.routing;
 
+import com.hireai.domain.biz.acceptance.contract.model.AcceptancePolicy;
+import com.hireai.domain.biz.acceptance.aireview.model.AiReviewTerms;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireai.application.biz.task.TaskWriteAppService;
@@ -55,6 +57,37 @@ class RoutedFailoverIntegrationTest extends WholeAppIntegrationTest {
         jdbc.update("UPDATE wallets SET available_balance = available_balance + 30.00 WHERE user_id = ?", DEV_USER);
         startingBalance = jdbc.queryForObject("SELECT available_balance FROM wallets WHERE user_id = ?",
                 BigDecimal.class, DEV_USER);
+    }
+
+    @Test
+    void paidReviewFailoverKeepsTheWorkOrderAndSkipsRefusedAndOverCapAgents() {
+        String category = "x-" + UUID.randomUUID();
+        var busy = fakeAgent().replyWith(FakeAgentReply.status(429));
+        var refused = fakeAgent();
+        var cheap = fakeAgent();
+        var healthy = fakeAgent().replyWith(FakeAgentReply.accepted().withCallback(AgentCallback.completed()));
+        UUID first = seedAgent(category, busy, "99.00", "5.00");
+        seedAgent(category, refused, "98.00", "6.00");
+        UUID tooCheap = seedAgent(category, cheap, "99.00", "1.00");
+        UUID last = seedAgent(category, healthy, "40.00", "8.00");
+        jdbc.update("UPDATE agent_versions SET offer = offer || '{\"acceptsAiReview\":true}'::jsonb "
+                + "WHERE id IN (?, ?, ?)", first, tooCheap, last);
+        var terms = new OutputSpec(OutputFormat.JSON, null, null).toContract()
+                .withPolicy(new AcceptancePolicy(100L, 100L, 100L, 1, new BigDecimal("0.2"),
+                        new BigDecimal("0.10"), false))
+                .withAiReview(new AiReviewTerms(List.of("Use a warm tone"), Money.of("0.20")));
+        UUID taskId = taskWriteAppService.submit(new TaskSubmitInfo(DEV_USER, "Greeting " + UUID.randomUUID(),
+                "Welcome the reader", Money.of("10.00"), null, category, null, terms));
+        await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(status(taskId)).isEqualTo("PENDING_REVIEW"));
+        assertThat(assignedVersion(taskId)).isEqualTo(last);
+        assertThat(attempts(taskId)).containsExactly(first + ":BUSY", last + ":ACCEPTED");
+        assertThat(refused.workOrders()).isEmpty();
+        assertThat(cheap.workOrders()).isEmpty();
+        var sent = busy.workOrders().getFirst().json().path("contract");
+        assertThat(sent.path("aiReview").path("fee").decimalValue()).isEqualByComparingTo("0.20");
+        assertThat(healthy.workOrders().getFirst().json().path("contract")).isEqualTo(sent);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM ledger_entries WHERE related_task_id=? "
+                + "AND entry_type='ESCROW_FREEZE'", Integer.class, taskId)).isEqualTo(2);
     }
 
     @Test

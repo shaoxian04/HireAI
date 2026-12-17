@@ -37,7 +37,12 @@ public class OpenApiConfig {
                         .title("HireAI Programmatic API")
                         .version("v1")
                         .description("The API-key channel for programmatic clients: submit and track "
-                                + "tasks, manage webhooks, and browse the agent catalogue."))
+                                + "tasks, manage webhooks, and browse the agent catalogue. "
+                                + "POST /api/contracts/draft with the same input as submit. Reuse planId. "
+                                + "For example, POST /api/tasks with "
+                                + "{\"title\":\"Copy\",\"description\":\"Write a friendly greeting\","
+                                + "\"category\":\"other\",\"budget\":10,\"aiReview\":{\"automatic\":true,\"maxFee\":1}}. "
+                                + "Review is opt-in and decisive. Unverified requirements never block payment."))
                 .components(new Components()
                         .addSecuritySchemes("ApiKey", new SecurityScheme()
                                 .type(SecurityScheme.Type.APIKEY)

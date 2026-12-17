@@ -128,7 +128,7 @@ public class ValidationAppServiceImpl implements ValidationAppService {
             }
             taskRepository.save(gated);
             // Web channel: the Client reviews within the window, or silence counts as acceptance (#94).
-            Instant reviewDeadline = reviewWindow.closesAt(clock.instant());
+            Instant reviewDeadline = reviewWindow.forContract(contract).closesAt(clock.instant());
             taskRepository.stampReviewDeadline(task.id(), reviewDeadline);
             if (report.needsReview()) {
                 // Recorded so the review sweeper can one day treat an anomaly differently; for now the
@@ -142,8 +142,8 @@ public class ValidationAppServiceImpl implements ValidationAppService {
         // A deterministic check rejected it (not appealable, D17): back to the same Agent with the
         // failing checks while reworks remain, else SPEC_VIOLATION with a refund.
         int rejections = reportRepository.countRejectedByTaskId(task.id());
-        if (reworkPolicy.allowsRework(rejections)) {
-            ReworkRequest rework = new ReworkRequest(rejections, reworkPolicy.maxReworks(),
+        if (reworkPolicy.forContract(contract).allowsRework(rejections)) {
+            ReworkRequest rework = new ReworkRequest(rejections, reworkPolicy.forContract(contract).maxReworks(),
                     report.rejectingChecks().stream()
                             .map(c -> new ReworkRequest.FailedCheck(c.rule(), c.detail())).toList());
             if (routingAppService.redispatchForRework(task.id(), task.agentVersionId(), rework)) {

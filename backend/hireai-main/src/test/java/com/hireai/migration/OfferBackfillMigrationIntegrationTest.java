@@ -53,6 +53,10 @@ class OfferBackfillMigrationIntegrationTest {
 
         flyway(jdbc, null).migrate();
 
+        assertThat(jdbc.queryForObject("SELECT delivery_description FROM agent_versions WHERE id=?", String.class, text))
+                .isEqualTo("bullets");
+        assertThat(jdbc.queryForObject("SELECT default_contract #>> '{params,schema}' FROM agent_versions WHERE id=?", String.class, json))
+                .isEqualTo(SCHEMA);
         assertThat(offer(jdbc, text)).isEqualTo("{\"terms\": [{\"params\": {}, \"version\": 1, \"template\": \"text_basic\"}]}");
         assertThat(offer(jdbc, file)).isEqualTo("{\"terms\": [{\"params\": {}, \"version\": 1, \"template\": \"file_basic\"}]}");
         assertThat(offer(jdbc, json)).isEqualTo("{\"terms\": [{\"params\": {\"schema\": {\"oneOf\": [\""
@@ -99,6 +103,35 @@ class OfferBackfillMigrationIntegrationTest {
                 + "'https://agent.example.com/run', 60, ?)", version, agent, outputSpec, new String[]{"other"},
                 new BigDecimal("5.00"));
         return version;
+    }
+
+    @Test
+    void invalidLegacySchemaStopsBeforeConversionWithoutWeakeningTheOffer() throws Exception {
+        var jdbc = new JdbcTemplate(freshDatabase());
+        flyway(jdbc, "60").migrate();
+        UUID owner = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, email) VALUES (?, ?)", owner, owner + "@test.local");
+        UUID version = insertVersion(jdbc, owner, "{\"format\":\"JSON\",\"schema\":\"{\\\"type\\\":42}\"}");
+        String original = offer(jdbc, version);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> flyway(jdbc, null).migrate())
+                .hasStackTraceContaining(version.toString());
+        assertThat(offer(jdbc, version)).isEqualTo(original);
+    }
+
+    @Test
+    void restoreFromPreVectorSchemaMigratesDefaultAndLeavesHistoricalSpecIntact() throws Exception {
+        var jdbc = new JdbcTemplate(freshDatabase());
+        flyway(jdbc, "28").migrate();
+        UUID owner = UUID.randomUUID();
+        jdbc.update("INSERT INTO users (id, email) VALUES (?, ?)", owner, owner + "@test.local");
+        UUID version = insertVersion(jdbc, owner, "{\"format\":\"TEXT\",\"acceptanceCriteria\":\"Brief\"}");
+        flyway(jdbc, null).migrate();
+        assertThat(jdbc.queryForObject("SELECT default_contract->>'template' FROM agent_versions WHERE id=?",
+                String.class, version)).isEqualTo("text_basic");
+        assertThat(jdbc.queryForObject("SELECT delivery_description=output_spec->>'acceptanceCriteria' "
+                + "AND offer IS NOT NULL FROM agent_versions WHERE id=?", Boolean.class, version)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT EXISTS(SELECT FROM pg_extension WHERE extname='vector')",
+                Boolean.class)).isTrue();
     }
 
     private static Flyway flyway(JdbcTemplate jdbc, String target) {

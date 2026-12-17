@@ -11,7 +11,11 @@ import java.util.List;
  * ones are the requirements no automatic check covers (for AI Review, the Client's review and
  * arbitration evidence). The Contract is not repeated: the Task's frozen Contract is the binding one.
  */
-public record ExtractionRecord(TemplateRef template, ExtractionStatus status, List<ExtractedRequirement> requirements) {
+public record ExtractionRecord(TemplateRef template, ExtractionStatus status, List<ExtractedRequirement> requirements,
+                               int formatVersion, String selectionOrigin) {
+    public ExtractionRecord(TemplateRef template, ExtractionStatus status, List<ExtractedRequirement> requirements) {
+        this(template, status, requirements, 1, null);
+    }
 
     public ExtractionRecord {
         if (template == null || status == null) {

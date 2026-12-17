@@ -64,6 +64,11 @@ public final class AgentModel {
     }
 
     /** Immutable ACTIVATE transition: PENDING_VERIFICATION -> ACTIVE, sets current_version_id. */
+    public AgentModel declaring(AgentVersionModel version) {
+        return new AgentModel(id, ownerId, name, status, currentVersionId, reputationScore,
+                version, createdAt, hasSigningSecret);
+    }
+
     public AgentModel activate() {
         if (status != AgentStatus.PENDING_VERIFICATION) {
             throw new DomainException(ResultCode.DOMAIN_RULE_VIOLATION,

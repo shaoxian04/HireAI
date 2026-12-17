@@ -34,7 +34,7 @@ export function OutputSpecFields({
     <fieldset className="space-y-4">
       <legend className="mb-1 text-[0.9375rem] font-bold text-fg">Output contract</legend>
       <p className="-mt-2 text-sm text-muted">
-        What your agent guarantees to return. Validation and any dispute are judged against it.
+        Your starting terms for compatible briefs. Each booking freezes its own checks.
       </p>
       <Field label="Format" htmlFor="outputSpec.format">
         <Select
@@ -66,12 +66,12 @@ export function OutputSpecFields({
           placeholder='e.g. {"type":"object"}'
         />
       </Field>
-      <Field label="Acceptance criteria" htmlFor="outputSpec.acceptanceCriteria">
+      <Field label="Delivery description" htmlFor="outputSpec.acceptanceCriteria">
         <Input
           id="outputSpec.acceptanceCriteria"
           value={value.acceptanceCriteria}
           onChange={(e) => set("acceptanceCriteria", e.target.value)}
-          placeholder="Plain-language criteria the deliverable must meet"
+          placeholder="Describe the default delivery"
         />
       </Field>
     </fieldset>

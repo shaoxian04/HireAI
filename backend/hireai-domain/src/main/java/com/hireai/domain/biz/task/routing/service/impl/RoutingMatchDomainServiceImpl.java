@@ -161,6 +161,10 @@ public class RoutingMatchDomainServiceImpl implements RoutingMatchDomainService 
         if (terms == null) {
             return Coverage.full();
         }
+        var contract = terms.contract();
+        if (contract.aiReview() != null && contract.policy() != null &&
+                contract.aiReview().fee().value().compareTo(candidate.price().multiply(contract.policy().reviewCap())) > 0)
+            return Coverage.blockedBy(java.util.List.of("aiReview"));
         return coverage.coverage(terms.template(), terms.contract(), candidate.offer());
     }
 

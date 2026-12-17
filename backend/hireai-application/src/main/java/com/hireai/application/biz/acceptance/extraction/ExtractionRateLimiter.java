@@ -52,7 +52,7 @@ public class ExtractionRateLimiter {
                 Instant retryAt = mine.peekFirst().plus(window);
                 throw new DomainException(ResultCode.RATE_LIMITED, "Too many requirement extractions: at most "
                         + maxCalls + " per " + window + ". Try again after " + retryAt
-                        + ", or submit with a contract (no extraction)");
+                        + ". Reuse an unexpired plan if available.");
             }
             mine.addLast(now);
         }

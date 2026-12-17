@@ -57,12 +57,15 @@ public class AiReviewController extends BaseController {
     @PostMapping("/direct/ai-review-quote")
     public WebResult<QuoteDTO> quote(@Valid @RequestBody QuoteRequest request) {
         currentUser.currentUserId(); // authenticated callers only
+        var contract = ContractRequest2ModelConverter.toModel(request.contract());
+        var share = contract != null && contract.policy() != null && contract.policy().reviewCap() != null
+                ? contract.policy().reviewCap() : aiReviewPolicy.maxFeeShare();
         AiReviewQuote quote = directBookingAppService.quoteAiReview(request.agentId(),
-                ContractRequest2ModelConverter.toModel(request.contract()), Money.of(request.budget()),
+                contract, Money.of(request.budget()),
                 request.criteria());
         return ok(new QuoteDTO(quote.fee().value(), quote.maxFee().value(),
-                Money.of(request.budget()).add(quote.fee()).value(), aiReviewPolicy.maxFeeShare(),
-                quote.available(), quote.reason(), aiReviewPolicy.maxCriteria()));
+                Money.of(request.budget()).add(quote.fee()).value(), share,
+                quote.available(), quote.reason(), aiReviewPolicy.maxCriteria(), quote.sizeBasis(), quote.size(), quote.band()));
     }
 
     /** The Task's AI Review, owner-only (Invariant #5): another client, or a Task without one, gets 404. */
@@ -95,7 +98,7 @@ public class AiReviewController extends BaseController {
      * the booking would freeze, the price plus the fee; {@code reason}: why not offered.
      */
     public record QuoteDTO(BigDecimal fee, BigDecimal maxFee, BigDecimal total, BigDecimal maxFeeShare,
-                           boolean available, String reason, int maxCriteria) {
+                           boolean available, String reason, int maxCriteria, String sizeBasis, BigDecimal size, String band) {
     }
 
     /**

@@ -13,12 +13,13 @@ const STAMP = {
 } as const;
 
 /** The verdict in one sentence, for the channel the task was booked on. */
-function summary(review: AiReviewDTO): string {
+function summary(review: AiReviewDTO, taskStatus: TaskStatus): string {
   const met = review.verdicts.filter((v) => v.passed).length;
   const of = `${met} of ${review.verdicts.length} ${review.verdicts.length === 1 ? "criterion" : "criteria"} met.`;
   if (review.decisive) {
     return `${of} You booked this through the API, so the verdict settled the task and is final.`;
   }
+  if (taskStatus === "RESOLVED") return of + " This report was advisory. The task has settled.";
   return `${of} This is advice for your review: you still decide whether to accept or reject.`;
 }
 
@@ -93,7 +94,7 @@ export function AiReviewReport({
           </h2>
           <p className="mt-1 text-sm text-muted">
             {completed
-              ? summary(review)
+              ? summary(review, taskStatus)
               : "A model judges the result against the criteria you set, once it passes the automatic checks."}
           </p>
         </div>
@@ -155,7 +156,8 @@ export function AiReviewReport({
         )}
         {!failed && status === "COMPLETED" && (
           <p className="text-xs text-dim">
-            {`Fee ${fee} cr, charged for the review${review?.model ? `, by ${review.model}` : ""}. A model can be wrong: read the result yourself before you decide.`}
+            {`Fee ${fee} cr, charged for the review${review?.model ? `, by ${review.model}` : ""}.`}
+            {!review?.decisive && taskStatus === "PENDING_REVIEW" && " Read the result yourself before deciding."}
           </p>
         )}
         {!failed && status === "FAILED" && (

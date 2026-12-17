@@ -9,6 +9,26 @@
   "properties": {
     "template": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
     "version": { "type": "integer", "minimum": 1 },
+    "policy": {
+      "type": "object",
+      "required": ["reviewSeconds", "responseSeconds", "decisionSeconds", "maxReworks", "arbitrationCap", "reviewCap"],
+      "properties": {
+        "reviewSeconds": {"type": "integer", "minimum": 1, "maximum": 2592000},
+        "responseSeconds": {"type": "integer", "minimum": 1, "maximum": 2592000},
+        "decisionSeconds": {"type": "integer", "minimum": 1, "maximum": 2592000},
+        "maxReworks": {"type": "integer", "minimum": 0, "maximum": 5},
+        "arbitrationCap": {"type": "number", "minimum": 0, "maximum": 0.2},
+        "reviewCap": {"type": "number", "minimum": 0, "maximum": 0.1},
+        "customized": {"type": "boolean"}
+      }
+    },
+    "aiReview": {
+      "type": "object", "required": ["criteria", "fee"],
+      "properties": {
+        "criteria": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "fee": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
     "params": {
       "type": "object",
       "propertyNames": { "minLength": 1 },

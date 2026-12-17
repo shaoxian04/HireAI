@@ -1,5 +1,6 @@
 package com.hireai.application.biz.task.impl;
 
+import com.hireai.application.biz.acceptance.extraction.impl.PolicyDefaults;
 import com.hireai.application.biz.acceptance.TemplateReadAppService;
 import com.hireai.application.biz.task.TaskWriteAppService;
 import com.hireai.application.biz.task.item.TaskItemAppService;
@@ -66,6 +67,7 @@ public class TaskWriteAppServiceImpl implements TaskWriteAppService {
     private final OfferCoverageDomainService offerCoverageDomainService;
     /** Freezes a booked AI Review's fee in the submit transaction (spec S10). */
     private final com.hireai.application.biz.acceptance.aireview.AiReviewAppService aiReviewAppService;
+    private final PolicyDefaults policyDefaults;
 
     @Override
     public UUID submit(TaskSubmitInfo taskSubmitInfo) {
@@ -94,6 +96,8 @@ public class TaskWriteAppServiceImpl implements TaskWriteAppService {
         ContractResolution resolution = templateReadAppService.resolveNew(requested, terms ->
                 candidates.get().stream().anyMatch(c -> offerCoverageDomainService
                         .coverage(terms.template(), terms.contract(), c.offer()).covered()));
+        if (requested.policy() != null && !requested.equals(resolution.terms().contract()))
+            throw new DomainException(ResultCode.STALE_PLAN, "Template changed. Refresh your plan.");
         if (resolution.fallback() != null) {
             log.info("Routed task by client {} falls back: {}", info.clientId(), resolution.fallback().summary());
         }
@@ -162,7 +166,14 @@ public class TaskWriteAppServiceImpl implements TaskWriteAppService {
         // A multi-Item Task's budget of record is what it freezes: the per-Item price × the Item count.
         Money escrow = taskSubmitInfo.escrow();
         // Stamped by the app's Clock, the one the SUBMITTED sweeper measures its cutoff with.
-        TaskModel task = taskSubmitDomainService.submit(taskSubmitInfo.withEscrowAsBudget()).submittedAt(clock.instant());
+        TaskSubmitInfo funded = taskSubmitInfo.withEscrowAsBudget();
+        // Internal submissions without a client draft still freeze the platform defaults.
+        if (funded.contract() != null && funded.contract().policy() == null) {
+            funded = new TaskSubmitInfo(funded.clientId(), funded.title(), funded.description(), funded.budget(),
+                    funded.outputSpec(), funded.category(), funded.deadlineSeconds(),
+                    funded.contract().withPolicy(policyDefaults.resolve(null)), funded.items());
+        }
+        TaskModel task = taskSubmitDomainService.submit(funded).submittedAt(clock.instant());
         templateReadAppService.requireValid(task.contract());
         UUID taskId = taskRepository.save(task).id();
         if (taskSubmitInfo.hasItems()) {

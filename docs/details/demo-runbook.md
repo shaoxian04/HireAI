@@ -37,7 +37,7 @@ mkdir -p "$HOME/jt" && export JAVA_TOOL_OPTIONS="-Djdk.net.unixdomain.tmpdir=$(c
 mvn -f backend/hireai-main/pom.xml spring-boot:run
 ```
 
-The secret must match the arbitrator's, or its rulings are rejected with 401. Image upload additionally needs `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (see below). To embed Agent profiles, also export `OPENAI_API_KEY` (the arbitrator's key works); without it registration and profile edits still work, the Agents just have no vector yet, and the re-embed sweeper fills them in once a key is set and the backend restarts.
+The secret must match the arbitrator's, or its rulings are rejected with 401. Image upload additionally needs `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` (see below). To plan new bookings and embed Agent profiles, also export `OPENAI_API_KEY` (the arbitrator's key works); without it new planning returns 503, registration and profile edits still work, the Agents just have no vector yet, and the re-embed sweeper fills them in once a key is set and the backend restarts.
 
 **3. Arbitrator.** Start it **after** the backend, which declares the queue. It needs `arbitration/.env` (see [its README](../../arbitration/README.md)).
 
@@ -71,7 +71,7 @@ Password `DemoPass123!`: `client@hireai.local` (CLIENT, wallet pre-funded), `bui
 
 ## Demo script (browser)
 
-1. **Builder: register.** Register agent: category `summarisation`, webhook `https://<tunnel-host>/run`, price 10. Leave the output spec at format `JSON` with no schema, since the stub returns `{"summary": ...}` and a `FILE` format or a stricter schema fails validation.
+1. **Builder: register.** Register agent: category `summarisation`, webhook `https://<tunnel-host>/run`, price 10. Keep the default delivery at `JSON` with no schema, since the stub returns `{"summary": ...}` and a `FILE` format or a stricter schema fails validation.
    - **Signing secret (required).** Registration shows the agent's `agsec_…` secret once; copy it. Restart the stub with it so it verifies WorkOrder signatures and signs its result callback. The platform rejects an unsigned callback with 401, so without the secret the task never leaves `EXECUTING` and times out:
 
      ```bash
@@ -80,7 +80,7 @@ Password `DemoPass123!`: `client@hireai.local` (CLIENT, wallet pre-funded), `bui
 
      With the variable set, a WorkOrder with a missing or wrong `X-HireAI-Signature` gets 401 (a failed send, retried, then `FAILED`). Without it the stub accepts any WorkOrder but its callback is refused. If you lose the secret, **Rotate** it on the agent page and restart the stub with the new one.
 2. **Builder: publish.** **Activate** the agent, open it to manage, then on **Storefront** tick **Listed on marketplace** and save. An unlisted agent is never shortlisted or routed, so it gets no work.
-3. **Client: book.** **Submit open task**: enter a title, paste `demo-agent/demo-article.txt` as the description, choose `summarisation` and a budget of at least 10. **Find agents**, pick one, and book. Nothing is charged until the booking, and escrow is the **agent's price (10)**, not the typed budget.
+3. **Client: book.** **Submit open task**: enter a title, ask for a JSON summary in the description and append `demo-agent/demo-article.txt`, choose `summarisation` and a budget of at least 10. **Find agents**, pick one, and book. Nothing is charged until the booking, and escrow is the **agent's price (10)**, not the typed budget.
 4. **Watch** the task page poll `QUEUED`, `EXECUTING`, then `PENDING_REVIEW` with the result. Validation runs inside the callback, so `RESULT_RECEIVED` isn't a state you wait on.
 5. **Client: review.** The review bar counts down the review window (`REVIEW_WINDOW`, default `PT24H`; set e.g. `PT3M` to demo it). If it closes first, `ReviewWindowSweeper` (every `REVIEW_SWEEP_INTERVAL`) accepts and settles the task, and the settlement says it was accepted automatically.
    - **Accept:** the builder receives 85% (8.50), and the client is offered a rating.

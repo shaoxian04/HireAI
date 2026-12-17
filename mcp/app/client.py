@@ -69,30 +69,43 @@ class HireAIClient:
 
     async def submit_routed(self, *, title: str, description: str, category: str, budget: float,
                             schema: str = "", contract: dict | None = None,
-                            deadline_seconds: int | None = None) -> dict:
-        """Routed submit. Without `contract` the backend extracts the description's requirements
-        (mode 1; onto JSON when `schema` is given, else text); with it, the Contract is frozen as
-        given (mode 2)."""
+                            deadline_seconds: int | None = None,
+                            items: list[str | dict] | None = None, ai_review: dict | None = None,
+                            engagement_id: str = "", plan_id: str = "", template: str = "",
+                            idempotency_key: str = "") -> dict:
+        """Submit one routed task with optional explicit terms."""
         body = {"title": title, "description": description, "category": category, "budget": budget}
         if schema:
             body["outputSpec"] = _json_spec(schema)
+        _planning(body, items, ai_review, engagement_id, plan_id, template)
+        if category:
+            body["category"] = category
         if contract is not None:
             body["contract"] = contract
         return await self._request(
             "POST", "/api/tasks", json=_with_deadline(body, deadline_seconds),
-            extra_headers={"Idempotency-Key": str(uuid.uuid4())})
+            extra_headers={"Idempotency-Key": idempotency_key or str(uuid.uuid4())})
 
     async def submit_direct(self, *, title: str, description: str, budget: float, agent_id: str,
-                            deadline_seconds: int | None = None, contract: dict | None = None) -> dict:
+                            deadline_seconds: int | None = None, contract: dict | None = None,
+                            category: str = "", items: list[str | dict] | None = None, ai_review: dict | None = None,
+                            engagement_id: str = "", plan_id: str = "", template: str = "",
+                            idempotency_key: str = "") -> dict:
         body = {"title": title, "description": description, "budget": budget, "agentId": agent_id}
+        _planning(body, items, ai_review, engagement_id, plan_id, template)
+        if category:
+            body["category"] = category
         if contract is not None:
             body["contract"] = contract
         return await self._request(
             "POST", "/api/tasks/direct", json=_with_deadline(body, deadline_seconds),
-            extra_headers={"Idempotency-Key": str(uuid.uuid4())})
+            extra_headers={"Idempotency-Key": idempotency_key or str(uuid.uuid4())})
 
     async def draft_contract(self, *, description: str, title: str = "", template: str = "",
-                             schema: str = "") -> dict:
+                             schema: str = "", category: str = "", agent_id: str = "",
+                             budget: float | None = None, contract: dict | None = None,
+                             items: list[str | dict] | None = None, ai_review: dict | None = None,
+                             engagement_id: str = "", deadline_seconds: int | None = None) -> dict:
         """The Contract the description would be held to, and how each requirement mapped. Creates
         nothing."""
         body: dict = {"description": description}
@@ -102,7 +115,16 @@ class HireAIClient:
             body["template"] = template
         if schema:
             body["outputSpec"] = _json_spec(schema)
-        return await self._request("POST", "/api/contracts/draft", json=body)
+        if agent_id:
+            body["agentId"] = agent_id
+        if category:
+            body["category"] = category
+        if budget is not None:
+            body["budget"] = budget
+        if contract is not None:
+            body["contract"] = contract
+        _planning(body, items, ai_review, engagement_id, "", template)
+        return await self._request("POST", "/api/contracts/draft", json=_with_deadline(body, deadline_seconds))
 
     async def get_task(self, task_id: str) -> dict:
         return await self._request("GET", f"/api/tasks/{task_id}")
@@ -126,3 +148,30 @@ def _with_deadline(body: dict, deadline_seconds: int | None) -> dict:
     if deadline_seconds is not None:
         body["deadlineSeconds"] = deadline_seconds
     return body
+
+
+def _planning(body: dict, items: list[str | dict] | None, review: dict | None,
+              engagement: str, plan: str, template: str) -> None:
+    if engagement:
+        if not body.get("agentId"):
+            raise ValueError("An engagement requires a direct booking")
+        body["engagementId"] = engagement
+    if items is not None:
+        if not 1 <= len(items) <= 1000:
+            raise ValueError("items must contain 1–1000 entries")
+        if review is not None:
+            raise ValueError("AI Review is unavailable with items")
+        for item in items:
+            if isinstance(item, dict) and (not engagement or not item.get("sourceId")
+                                           or set(item) - {"input", "sourceId"}):
+                raise ValueError("Document items require sourceId and a direct engagement")
+            value = item.get("input", "") if isinstance(item, dict) else item
+            if not isinstance(value, str) or len(value) > 5000 or isinstance(item, str) and not value.strip():
+                raise ValueError("Invalid item input")
+        body["items"] = items
+    if review is not None:
+        body["aiReview"] = review
+    if plan:
+        body["planId"] = plan
+    if template:
+        body["template"] = template

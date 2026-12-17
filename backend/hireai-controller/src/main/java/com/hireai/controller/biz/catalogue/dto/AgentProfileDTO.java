@@ -1,5 +1,6 @@
 package com.hireai.controller.biz.catalogue.dto;
 
+import com.hireai.controller.biz.acceptance.dto.ContractDTO;
 import com.hireai.controller.biz.acceptance.dto.OfferDTO;
 import com.hireai.controller.biz.task.dto.ContractDeclineRateDTO;
 
@@ -17,6 +18,7 @@ public record AgentProfileDTO(
         String sampleOutput,
         List<String> galleryUrls,
         OutputSpecDTO outputSpec,
+        ContractDTO defaultContract,
         /** The terms the Agent works under (ADR 0009); a direct booking freezes the matching Contract. */
         OfferDTO offer,
         StatsDTO stats,

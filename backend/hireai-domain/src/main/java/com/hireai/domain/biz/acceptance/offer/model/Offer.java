@@ -19,7 +19,11 @@ import java.util.Set;
  * {@code strictestInspectionLevel}: the strictest sampling level (spec S8, D21) a buyer may choose for a
  * multi-Item Task; null means the default level only.
  */
-public record Offer(List<OfferTerm> terms, boolean acceptsAiReview, InspectionLevel strictestInspectionLevel) {
+public record Offer(List<OfferTerm> terms, boolean acceptsAiReview, InspectionLevel strictestInspectionLevel,
+                    boolean acceptsPolicyOverrides) {
+    public Offer(List<OfferTerm> terms, boolean acceptsAiReview, InspectionLevel level) {
+        this(terms, acceptsAiReview, level, false);
+    }
 
     public Offer {
         if (strictestInspectionLevel != null && InspectionLevel.DEFAULT.isStricterThan(strictestInspectionLevel)) {
@@ -54,7 +58,7 @@ public record Offer(List<OfferTerm> terms, boolean acceptsAiReview, InspectionLe
 
     /** This Offer with AI Review accepted or not. */
     public Offer withAiReview(boolean accepts) {
-        return new Offer(terms, accepts, strictestInspectionLevel);
+        return new Offer(terms, accepts, strictestInspectionLevel, acceptsPolicyOverrides);
     }
 
     public static Offer of(OfferTerm... terms) {

@@ -1,5 +1,6 @@
 package com.hireai.domain.biz.adjudication.model;
 
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
 import com.hireai.utility.exception.DomainException;
 import com.hireai.utility.result.ResultCode;
 
@@ -22,5 +23,9 @@ public record ReworkPolicy(int maxReworks) {
      */
     public boolean allowsRework(int rejectionsSoFar) {
         return rejectionsSoFar <= maxReworks;
+    }
+
+    public ReworkPolicy forContract(Contract contract) {
+        return contract == null || contract.policy() == null ? this : new ReworkPolicy(contract.policy().maxReworks());
     }
 }

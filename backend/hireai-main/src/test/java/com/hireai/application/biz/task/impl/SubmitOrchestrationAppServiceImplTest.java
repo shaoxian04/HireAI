@@ -1,5 +1,10 @@
 package com.hireai.application.biz.task.impl;
 
+import com.hireai.domain.biz.acceptance.extraction.model.ContractExtraction;
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
+import com.hireai.domain.biz.acceptance.aireview.model.AiReviewTerms;
+import com.hireai.application.biz.acceptance.extraction.DraftPlan;
+import com.hireai.application.biz.acceptance.extraction.PlanInput;
 import com.hireai.application.biz.task.DirectBookingAppService;
 import com.hireai.application.biz.task.SubmitContext;
 import com.hireai.application.biz.task.SubmitOrchestrationAppService;
@@ -44,12 +49,17 @@ class SubmitOrchestrationAppServiceImplTest {
     private final ApiKeyTaskRepository attribution = mock(ApiKeyTaskRepository.class);
     private final SpendReadPort spendRead = mock(SpendReadPort.class);
     private final Instant fixed = Instant.parse("2026-07-15T10:00:00Z");
-    /** Mode-1 extraction: by default the LLM is "unavailable", so the output spec's Contract is adopted. */
     private final com.hireai.application.biz.acceptance.extraction.ContractDraftAppService drafts =
-            mock(com.hireai.application.biz.acceptance.extraction.ContractDraftAppService.class, inv ->
-                    inv.getMethod().getName().equals("draft")
-                            ? com.hireai.domain.biz.acceptance.extraction.model.ContractExtraction.unavailable(inv.getArgument(4))
-                            : null);
+            mock(com.hireai.application.biz.acceptance.extraction.ContractDraftAppService.class, inv -> {
+                if (!inv.getMethod().getName().equals("plan")) return null;
+                PlanInput in = inv.getArgument(0);
+                Contract terms = in.explicit() != null ? in.explicit() : in.hint() != null
+                        ? in.hint().toContract() : new OutputSpec(OutputFormat.TEXT, null, null).toContract();
+                if (in.options().review() != null) terms = terms.withAiReview(
+                        new AiReviewTerms(in.options().review().criteria(), Money.of("1.50")));
+                return new DraftPlan(null, null, terms, ContractExtraction.unavailable(terms).record(),
+                        List.of(), List.of(), null, null, null, null);
+            });
 
     private final SubmitOrchestrationAppService svc = new SubmitOrchestrationAppServiceImpl(
             write, direct, idem, attribution, spendRead, TestCategories.listOf("cat", "other"),
@@ -68,12 +78,12 @@ class SubmitOrchestrationAppServiceImplTest {
         org.mockito.ArgumentCaptor<TaskSubmitInfo> submitted = org.mockito.ArgumentCaptor.forClass(TaskSubmitInfo.class);
         verify(write).submit(submitted.capture());
         assertThat(submitted.getValue().contract()).isEqualTo(new OutputSpec(OutputFormat.JSON, "{}", "ok").toContract());
-        verify(drafts).draft(any(), eq("T"), eq("desc"), eq("ok"), eq(new OutputSpec(OutputFormat.JSON, "{}", "ok").toContract()));
+        verify(drafts).plan(any(), eq(true));
         verify(write).recordExtraction(eq(taskId), any());
     }
 
     @Test
-    void aSubmitWithAContractIsNotExtracted() {
+    void aSubmitWithAContractIsAlsoInterpreted() {
         UUID owner = UUID.randomUUID();
         when(write.submit(any())).thenReturn(UUID.randomUUID());
         TaskSubmitInfo base = info(owner, "20.00");
@@ -82,8 +92,8 @@ class SubmitOrchestrationAppServiceImplTest {
 
         svc.submitRouted(new SubmitContext(owner, null, null, null, null), withContract);
 
-        verify(drafts, never()).draft(any(), any(), any(), any(), any());
-        verify(write, never()).recordExtraction(any(), any());
+        verify(drafts).plan(any(), eq(true));
+        verify(write).recordExtraction(any(), any());
     }
 
     @Test
@@ -101,7 +111,7 @@ class SubmitOrchestrationAppServiceImplTest {
         UUID replay = svc.submitRouted(ctx, info(owner, "20.00"));
 
         assertThat(replay).isEqualTo(taskId);
-        verify(drafts, org.mockito.Mockito.times(1)).draft(any(), any(), any(), any(), any());
+        verify(drafts).plan(any(), eq(true));
     }
 
     private TaskSubmitInfo info(UUID owner, String budget) {
@@ -233,10 +243,10 @@ class SubmitOrchestrationAppServiceImplTest {
         UUID taskId = UUID.randomUUID();
         DirectBookingInfo info = new DirectBookingInfo(owner, "T", "d", Money.of("20.00"), UUID.randomUUID());
         SubmitContext ctx = new SubmitContext(owner, null, keyId, null, null);
-        when(direct.book(any())).thenReturn(taskId);
+        when(direct.book(any(), any())).thenReturn(taskId);
 
         assertThat(svc.submitDirect(ctx, info)).isEqualTo(taskId);
-        verify(direct).book(info);
+        verify(direct).book(any(), any());
         verify(attribution).attribute(eq(taskId), eq(keyId), any(), eq(fixed));
     }
 
@@ -255,10 +265,10 @@ class SubmitOrchestrationAppServiceImplTest {
         when(spendRead.committedFor(keyId)).thenReturn(BigDecimal.ZERO);
         assertThatThrownBy(() -> svc.submitDirect(capped, info)).isInstanceOfSatisfying(DomainException.class,
                 e -> assertThat(e.resultCode()).isEqualTo(ResultCode.SPEND_CAP_EXCEEDED));
-        verify(direct, never()).book(any());
+        verify(direct, never()).book(any(), any());
 
         UUID taskId = UUID.randomUUID();
-        when(direct.book(any())).thenReturn(taskId);
+        when(direct.book(any(), any())).thenReturn(taskId);
         svc.submitDirect(new SubmitContext(owner, null, keyId, null, null), info);
         verify(attribution).attribute(eq(taskId), eq(keyId), eq(new BigDecimal("21.50")), eq(fixed));
     }

@@ -1,5 +1,6 @@
 package com.hireai.domain.biz.task.rejection.model;
 
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
 import com.hireai.utility.exception.DomainException;
 import com.hireai.utility.result.ResultCode;
 
@@ -50,5 +51,10 @@ public record RejectionWindows(Duration agentResponse, Duration clientDecision, 
         if (length == null || length.isZero() || length.isNegative()) {
             throw new DomainException(ResultCode.VALIDATION_ERROR, property + " must be positive; got " + length);
         }
+    }
+
+    public RejectionWindows forContract(Contract contract) {
+        return contract == null || contract.policy() == null ? this : new RejectionWindows(Duration.ofSeconds(contract.policy().responseSeconds()),
+                Duration.ofSeconds(contract.policy().decisionSeconds()), businessDays);
     }
 }

@@ -22,11 +22,12 @@ public record OfferRequest(
         /** Optional (spec S10, D38): accept AI Review on this Agent's results; default false. */
         Boolean acceptsAiReview,
         /** The strictest sampling level a buyer may choose for a multi-Item Task (II or III); default II. */
-        InspectionLevel strictestInspectionLevel
+        InspectionLevel strictestInspectionLevel,
+        boolean acceptsPolicyOverrides
 ) {
 
     public OfferRequest(List<TermRequest> terms) {
-        this(terms, null, null);
+        this(terms, null, null, false);
     }
 
     public record TermRequest(

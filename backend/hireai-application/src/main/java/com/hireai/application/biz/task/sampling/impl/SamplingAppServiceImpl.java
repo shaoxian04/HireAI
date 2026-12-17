@@ -261,7 +261,7 @@ public class SamplingAppServiceImpl implements SamplingAppService {
                         candidates, now);
                 inspectionRepository.insertDraw(second);
                 // The reviewer gets a fresh window for the second sample.
-                taskRepository.stampReviewDeadline(taskId, reviewWindow.closesAtCountingBusinessDays(now));
+                taskRepository.stampReviewDeadline(taskId, reviewWindow.forContract(task.contract()).closesAtCountingBusinessDays(now));
                 log.info("Task {}: first sample inconclusive ({} wrong of {}); second sample of {} drawn",
                         taskId, stage.defects(), stage.sampled(), second.itemNos().size());
                 return;
@@ -335,7 +335,7 @@ public class SamplingAppServiceImpl implements SamplingAppService {
                 .filter(r -> r.itemId().equals(item.id())).toList();
         boolean revisedBefore = earlier.stream().anyMatch(r -> r.round().response() == AgentResponse.REVISE);
         RejectionModel round = RejectionModel.open(task.id(), earlier.size() + 1, category, reason, !revisedBefore,
-                now, itemWindows);
+                now, itemWindows.forContract(task.contract()));
         itemRejectionRepository.save(new ItemRejectionModel(item.id(), item.itemNo(), round));
         // The notice goes out after commit, so an Agent never hears of a rejection that rolled back.
         eventPublisher.publishEvent(new ItemRejectedDomainEvent(task.id(), item.id()));
@@ -358,7 +358,7 @@ public class SamplingAppServiceImpl implements SamplingAppService {
             throw new DomainException(ResultCode.VALIDATION_ERROR, "A response action is required");
         }
         RejectionModel responded = rejection.round().respond(response.action(), response.reason(), clock.instant(),
-                itemWindows);
+                itemWindows.forContract(task.contract()));
         switch (response.action()) {
             case REVISE -> {
                 boolean noPayload = response.resultPayloadJson() == null || response.resultPayloadJson().isBlank();
@@ -428,7 +428,7 @@ public class SamplingAppServiceImpl implements SamplingAppService {
             if (!rejection.round().isAwaitingResponse() || !rejection.round().responseWindowClosed(now)) {
                 return;
             }
-            itemRejectionRepository.save(rejection.withRound(rejection.round().standBySilently(now, itemWindows)));
+            itemRejectionRepository.save(rejection.withRound(rejection.round().standBySilently(now, itemWindows.forContract(task.contract()))));
             log.info("Task {}: no response from the agent on Item {}; counted as standing by", task.id(),
                     item.itemNo());
         });

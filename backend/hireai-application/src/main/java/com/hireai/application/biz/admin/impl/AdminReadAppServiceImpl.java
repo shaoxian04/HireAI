@@ -1,5 +1,6 @@
 package com.hireai.application.biz.admin.impl;
 
+import com.hireai.application.biz.adjudication.dispute.DisputeFeeSchedule;
 import com.hireai.application.biz.acceptance.delivery.DeliverySnapshotAppService;
 import com.hireai.application.biz.task.TaskReadAppService;
 import com.hireai.domain.biz.acceptance.delivery.model.DeliverySnapshot;
@@ -91,7 +92,8 @@ public class AdminReadAppServiceImpl implements AdminReadAppService {
             case RULED, RESOLVED -> false;
         };
         AdminViews.SettlementPreview preview = settlementPreview(ev.budget(), dispute.appealedBy() != null,
-                !dispute.hasAiRuling());
+                !dispute.hasAiRuling(), taskRepository.findById(dispute.taskId())
+                        .map(t -> feeSchedule.forContract(t.contract())).orElse(feeSchedule));
         return new AdminViews.DisputeDetail(disputeId, dispute.taskId(), ev.taskTitle(), ev.taskDescription(),
                 dispute.status().name(), dispute.reasonCategory().name(), ev.clientReason(),
                 dispute.createdAt(), ev.clientName(),
@@ -105,13 +107,13 @@ public class AdminReadAppServiceImpl implements AdminReadAppService {
 
     /** What each ruling category would move for this budget (authoritative math via SettlementPolicy). */
     private AdminViews.SettlementPreview settlementPreview(BigDecimal budgetValue, boolean appealed,
-                                                           boolean noAiRuling) {
+                                                           boolean noAiRuling, DisputeFeeSchedule schedule) {
         Money budget = Money.of(budgetValue);
         Money splitBuilderGross = SettlementPolicy.builderShareOnSplit(budget);
         // Loser pays (D43), as DisputeAppServiceImpl charges it: each fee capped, split per fee on a split ruling.
         // An admin ruling without an AI ruling (the arbitrator failed) charges nobody the arbitration cost.
-        Money cost = noAiRuling ? Money.ZERO : feeSchedule.arbitrationCostFor(budget);
-        Money appeal = appealed ? feeSchedule.appealFeeFor(budget) : Money.ZERO;
+        Money cost = noAiRuling ? Money.ZERO : schedule.arbitrationCostFor(budget);
+        Money appeal = appealed ? schedule.appealFeeFor(budget) : Money.ZERO;
         Money splitClient = SettlementPolicy.clientShareOfSplitFee(cost).add(SettlementPolicy.clientShareOfSplitFee(appeal));
         Money all = cost.add(appeal);
         return new AdminViews.SettlementPreview(

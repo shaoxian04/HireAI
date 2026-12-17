@@ -123,7 +123,7 @@ hireai:
     flagged-minimum: ${ACCEPTANCE_FLAGGED_MINIMUM:1}
   ai-review:
     # AI Review (spec S10, D37): an optional, Client-paid judgement of criteria code cannot check, on a
-    # direct booking whose Agent's Offer accepts it. Fee = (base-fee + fee-per-criterion x criteria),
+    # direct or routed task whose Agent accepts it. Fee = (base-fee + fee-per-criterion x criteria),
     # x media-multiplier for a file deliverable; offered only while fee <= max-fee-share of the Item price.
     base-fee: ${AI_REVIEW_BASE_FEE:0.10}
     fee-per-criterion: ${AI_REVIEW_FEE_PER_CRITERION:0.10}
@@ -194,15 +194,14 @@ hireai:
     # Re-embed sweeper: fills missing vectors and replaces stale-text or other-model ones.
     sweep-interval: ${EMBEDDING_SWEEP_INTERVAL:PT5M}
   extraction:
-    # Requirement extraction (spec S6): one structured-output LLM call per description-only submit
-    # and per POST /api/contracts/draft. Without an API key nothing is sent and the Contract is the
-    # Template's defaults (status UNAVAILABLE); submits never fail because of the provider.
+    # Provider failures are retryable. An unchanged server plan needs no new call.
+    plan-ttl: ${EXTRACTION_PLAN_TTL:PT10M}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
     api-key: ${OPENAI_API_KEY:}
     model: ${EXTRACTION_MODEL:gpt-4o-mini}
-    # Connect and read timeout per extraction request; a slower answer falls back to the defaults.
+    # Connect and read timeout per extraction request.
     timeout: ${EXTRACTION_TIMEOUT:PT10S}
-    # Per-user cap on extractions (drafts and description-only submits together), over a sliding
+    # Per-user cap on extractions (drafts and new interpretations together), over a sliding
     # window; beyond it the request is a 429 before anything is extracted or frozen.
     rate-limit:
       max-calls: ${EXTRACTION_RATE_LIMIT_MAX_CALLS:20}

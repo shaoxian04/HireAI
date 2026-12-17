@@ -119,7 +119,7 @@ public final class TemplateVersions {
         List<ContractTerms> inBounds = new ArrayList<>(2);
         DomainException firstProblem = null;
         for (TemplateModel version : live) {
-            Contract retargeted = new Contract(version.ref(), requested.params());
+            Contract retargeted = new Contract(version.ref(), requested.params(), requested.aiReview(), requested.policy());
             try {
                 version.requireValid(retargeted);
                 inBounds.add(new ContractTerms(version, retargeted));

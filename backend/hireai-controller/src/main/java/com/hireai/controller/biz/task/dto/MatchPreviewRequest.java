@@ -1,5 +1,8 @@
 package com.hireai.controller.biz.task.dto;
 
+import java.util.Set;
+import com.hireai.application.biz.acceptance.extraction.PlanInput;
+import com.hireai.controller.biz.task.dto.DirectBookRequest;
 import com.hireai.controller.biz.acceptance.dto.ContractRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -35,6 +38,13 @@ public record MatchPreviewRequest(
         /** Optional: Agents to leave out of both lists (the web rebook passes the one that failed). */
         List<@NotNull UUID> exclude,
         /** Optional (#91): the Contract to book under; only Agents whose Offer covers it qualify. */
-        @Valid ContractRequest contract
+        @Valid ContractRequest contract,
+        @Valid DirectBookRequest.AiReviewRequest aiReview,
+        @Size(max = 64) String template,
+        UUID planId, boolean fillUnset, @Size(max = 32) Set<@NotBlank String> removed
 ) {
+    public PlanInput.Options options() {
+        return new PlanInput.Options(planId, template, fillUnset, removed, aiReview == null ? null : aiReview.selection());
+    }
+
 }

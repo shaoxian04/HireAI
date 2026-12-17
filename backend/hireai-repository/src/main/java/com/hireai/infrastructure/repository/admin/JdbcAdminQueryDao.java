@@ -81,7 +81,7 @@ public class JdbcAdminQueryDao implements AdminQueryPort {
                 SELECT t.id AS task_id, t.title, t.description AS task_description,
                        split_part(u.email, '@', 1) AS client_name,
                        t.rejection_reason AS client_reason, t.budget, t.category,
-                       av.output_spec->>'format' AS output_format,
+                       agent_delivery(av.default_contract, av.delivery_description)->>'format' AS output_format,
                        t.gmt_create AS submitted_at, tr.received_at AS result_received_at,
                        ag.name AS agent_name, split_part(bu.email, '@', 1) AS builder_name,
                        ag.reputation_score AS agent_reputation, av.price AS agent_price,

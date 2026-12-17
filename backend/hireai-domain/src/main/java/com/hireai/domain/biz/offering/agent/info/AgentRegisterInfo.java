@@ -1,5 +1,7 @@
 package com.hireai.domain.biz.offering.agent.info;
 
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
+import com.hireai.domain.biz.acceptance.offer.model.Offer;
 import com.hireai.domain.biz.task.model.OutputSpec;
 
 import java.math.BigDecimal;
@@ -15,7 +17,18 @@ import java.util.UUID;
 public record AgentRegisterInfo(UUID ownerId, String name, OutputSpec outputSpec,
                                 List<String> capabilityCategories, String webhookUrl,
                                 int maxExecutionSeconds, BigDecimal price, int maxConcurrent,
-                                String suggestedCategory) {
+                                String suggestedCategory, Contract defaultContract, Offer offer, String deliveryDescription) {
+    public AgentRegisterInfo(UUID ownerId, String name, OutputSpec outputSpec, List<String> capabilityCategories,
+                             String webhookUrl, int maxExecutionSeconds, BigDecimal price, int maxConcurrent,
+                             String suggestedCategory) {
+        this(ownerId, name, outputSpec, capabilityCategories, webhookUrl, maxExecutionSeconds, price,
+                maxConcurrent, suggestedCategory, null, null, null);
+    }
+
+    public AgentRegisterInfo withDelivery(OutputSpec delivery) {
+        return new AgentRegisterInfo(ownerId, name, delivery, capabilityCategories, webhookUrl, maxExecutionSeconds,
+                price, maxConcurrent, suggestedCategory, defaultContract, offer, deliveryDescription);
+    }
 
     /** Without a suggested category (the optional "suggest a category" field left empty). */
     public AgentRegisterInfo(UUID ownerId, String name, OutputSpec outputSpec,

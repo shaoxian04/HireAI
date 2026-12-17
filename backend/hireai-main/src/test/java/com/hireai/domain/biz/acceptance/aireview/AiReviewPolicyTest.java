@@ -1,5 +1,10 @@
 package com.hireai.domain.biz.acceptance.aireview;
 
+import java.util.Map;
+import com.hireai.domain.biz.acceptance.contract.model.AcceptancePolicy;
+import com.hireai.domain.biz.acceptance.template.model.TemplateRef;
+import com.hireai.domain.biz.acceptance.contract.model.ParameterValue;
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
 import com.hireai.domain.biz.acceptance.aireview.model.AiReviewModel;
 import com.hireai.domain.biz.acceptance.aireview.model.AiReviewPolicy;
 import com.hireai.domain.biz.acceptance.aireview.model.AiReviewQuote;
@@ -25,6 +30,42 @@ class AiReviewPolicyTest {
     /** 0.10 base + 0.10 per criterion, a file costs twice as much, offered up to 10% of the Item price. */
     private final AiReviewPolicy policy = new AiReviewPolicy(Money.of("0.10"), Money.of("0.10"),
             new BigDecimal("2"), new BigDecimal("0.10"), 5);
+
+    @Test
+    void knownSizeBoundariesAndUnknownBandUseOnlyTheContract() {
+        var text = new TemplateRef("text_basic", 1);
+        var price = Money.of("4.00");
+        for (int size : List.of(3999, 4000, 4001)) {
+            var contract = new Contract(text, Map.of("max_length", new ParameterValue.Number(BigDecimal.valueOf(size))));
+            var quote = policy.quote(OutputShape.TEXT, contract, 1, price, true);
+            assertThat(quote.available()).isTrue();
+            assertThat(quote.fee()).isEqualTo(Money.of(size > 4000 ? "0.40" : "0.20"));
+            assertThat(quote.sizeBasis()).isEqualTo("CHARACTERS");
+        }
+        var unknown = policy.quote(OutputShape.TEXT, new Contract(text, Map.of()), 1, price, true);
+        assertThat(unknown.size()).isNull();
+        assertThat(unknown.sizeBasis()).isEqualTo("UNKNOWN");
+        var huge = new ParameterValue.Number(new BigDecimal("100000000000000"));
+        var image = new Contract(new TemplateRef("image_generation", 1), Map.of("width", huge, "height", huge));
+        assertThat(policy.quote(OutputShape.FILE, image, 1, price, true).size()).isEqualByComparingTo("1e28");
+        assertThat(policy.quote(OutputShape.FILE, image, 1, price, true).available()).isFalse();
+    }
+
+    @Test
+    void overridesStayWithinBoundsAndDefaultsCannotDriftAfterResolution() {
+        var defaults = new AcceptancePolicy(3600L, 7200L, 3600L, 2, new BigDecimal("0.2"), new BigDecimal("0.1"), false);
+        var resolved = new AcceptancePolicy(1L, 2592000L, null, 0, null, BigDecimal.ZERO, false).resolve(defaults);
+        assertThat(resolved.decisionSeconds()).isEqualTo(3600);
+        assertThat(resolved.customized()).isTrue();
+        for (long invalid : List.of(0L, 2592001L)) {
+            assertThatThrownBy(() -> new AcceptancePolicy(invalid, null, null, 5, null, null, false))
+                    .isInstanceOf(DomainException.class);
+        }
+        assertThatThrownBy(() -> new AcceptancePolicy(null, null, null, 6, null, null, false))
+                .isInstanceOf(DomainException.class);
+        assertThatThrownBy(() -> new AcceptancePolicy(null, null, null, null, null, new BigDecimal("0.101"), false))
+                .isInstanceOf(DomainException.class);
+    }
 
     @Test
     void theFeeGrowsWithTheCriteriaAndDoublesForAFile() {

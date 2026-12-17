@@ -1,5 +1,11 @@
 package com.hireai.application.biz.acceptance;
 
+import java.time.Instant;
+import java.time.Duration;
+import com.hireai.domain.biz.task.rejection.model.RejectionWindows;
+import com.hireai.domain.biz.adjudication.model.ReworkPolicy;
+import com.hireai.domain.biz.task.model.ReviewWindow;
+import com.hireai.domain.biz.acceptance.contract.model.AcceptancePolicy;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hireai.domain.biz.acceptance.contract.model.Contract;
 import com.hireai.domain.biz.acceptance.contract.model.ParameterValue;
@@ -20,6 +26,21 @@ class AcceptanceJsonMapperTest {
 
     private final AcceptanceJsonMapper mapper = new AcceptanceJsonMapper(new ObjectMapper());
     private final TemplateRef ref = new TemplateRef("demo_work", 2);
+
+    @Test
+    void aFreshReaderUsesThePersistedPolicyEvenWithDifferentConfiguredDefaults() {
+        var policy = new AcceptancePolicy(60L, 120L, 180L, 0, new BigDecimal("0.02"), new BigDecimal("0.03"), true);
+        String stored = mapper.toJson(new Contract(ref, Map.of()).withPolicy(policy));
+        var restored = new AcceptanceJsonMapper(new ObjectMapper()).contractFromJson(stored);
+        var changed = Duration.ofDays(3);
+        var windows = new RejectionWindows(changed, changed).forContract(restored);
+        assertThat(windows.responseDeadline(Instant.EPOCH)).isEqualTo(Instant.EPOCH.plusSeconds(120));
+        assertThat(windows.decisionDeadline(Instant.EPOCH)).isEqualTo(Instant.EPOCH.plusSeconds(180));
+        assertThat(new ReviewWindow(changed).forContract(restored).length()).isEqualTo(Duration.ofMinutes(1));
+        assertThat(new ReworkPolicy(5).forContract(restored).allowsRework(1)).isFalse();
+        assertThat(restored.policy()).isEqualTo(policy);
+        assertThat(new ReviewWindow(changed).forContract(new Contract(ref, Map.of())).length()).isEqualTo(changed);
+    }
 
     @Test
     void aContractOfEveryKindRoundTripsAsNaturalJson() {

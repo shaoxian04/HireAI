@@ -19,6 +19,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   localStorage.clear();
+  sessionStorage.clear();
   nav.search = "";
 });
 afterAll(() => server.close());
@@ -73,7 +74,7 @@ describe("submit task — shortlist flow", () => {
     await screen.findByRole("dialog", { name: /pick your agent/i });
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     await screen.findByText(/confirm booking/i);
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /confirm & book/i }));
     await waitFor(() => expect(captured).not.toBeNull());
     expect(captured!.agentId).toBe("a-1");
     expect(captured!.budget).toBe(12); // pays the agent's price, not the typed budget
@@ -117,7 +118,7 @@ describe("submit task — shortlist flow", () => {
     fireEvent.click(screen.getByText(/above your budget/i));
     fireEvent.click(screen.getByRole("button", { name: /pays 40 cr/i }));
     await screen.findByText(/confirm booking/i);
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /confirm & book/i }));
     await waitFor(() => expect(captured).not.toBeNull());
     expect(captured!.agentId).toBe("a-2");
     expect(captured!.budget).toBe(40);
@@ -206,7 +207,7 @@ describe("submit task — idempotency", () => {
     await screen.findByRole("dialog", { name: /pick your agent/i });
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     await screen.findByText(/confirm booking/i);
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /confirm & book/i }));
     await waitFor(() => expect(keys.length).toBeGreaterThan(0));
   }
 
@@ -229,7 +230,7 @@ describe("submit task — idempotency", () => {
     await bookOnce(keys, 500);
     await screen.findByRole("alert");
 
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /confirm & book/i }));
     await waitFor(() => expect(keys).toHaveLength(2));
     expect(keys[0]).toBeTruthy(); // else two *absent* headers would trivially match
     expect(keys[1]).toBe(keys[0]);
@@ -246,7 +247,10 @@ describe("submit task — idempotency", () => {
     await screen.findByRole("alert");
 
     fireEvent.change(screen.getByLabelText(/title/i), { target: { value: "Summarise v2" } });
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
+    expect(screen.queryByRole("button", { name: /confirm & book/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /find agents/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Select" }));
+    fireEvent.click(await screen.findByRole("button", { name: /confirm & book/i }));
     await waitFor(() => expect(keys).toHaveLength(2));
     expect(keys[1]).not.toBe(keys[0]);
   });
@@ -305,7 +309,7 @@ describe("submit task — rebook a failed task", () => {
     fireEvent.click(screen.getByRole("button", { name: /find agents/i }));
 
     await waitFor(() => expect(sent).not.toBeNull());
-    expect(sent).toEqual({
+    expect(sent).toMatchObject({ planId: "test-plan",
       title: "Quarterly digest", description: "Summarise the Q3 board pack", category: "summarisation",
       budget: 15, exclude: ["a-failed"],
     });
@@ -330,7 +334,7 @@ describe("submit task — rebook a failed task", () => {
     fireEvent.click(await screen.findByRole("button", { name: /confirm & book/i }));
 
     await waitFor(() => expect(captured).not.toBeNull());
-    expect(captured).toEqual({
+    expect(captured).toMatchObject({ planId: "test-plan",
       title: "Quarterly digest", description: "Summarise the Q3 board pack", budget: 12, agentId: "a-1",
     });
   });
@@ -364,7 +368,7 @@ describe("submit task — rebook a failed task", () => {
 
     await waitFor(() => expect(sent).not.toBeNull());
     // The task text goes in the body, never in the URL.
-    expect(sent).toEqual({ title: "Summarise", description: "the report", category: "summarisation", budget: 30 });
+    expect(sent).toMatchObject({ planId: "test-plan", title: "Summarise", description: "the report", category: "summarisation", budget: 30 });
     expect(calledUrl!.search).toBe("");
   });
 });
@@ -433,6 +437,7 @@ describe("submit task — deadline", () => {
 
 describe("submit task — output terms (#91)", () => {
   async function chooseFileTerms() {
+    fireEvent.click(screen.getByText("Advanced output terms"));
     const terms = await screen.findByLabelText(/output terms/i);
     await screen.findByRole("option", { name: "File" });
     fireEvent.change(terms, { target: { value: "file_basic@1" } });
@@ -464,7 +469,7 @@ describe("submit task — output terms (#91)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
     expect(await screen.findByText(/held to your output terms: file/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /confirm & book/i }));
     await waitFor(() => expect(booked).not.toBeNull());
     expect(booked!.contract).toEqual(terms);
   });
@@ -568,6 +573,7 @@ const TEXT_TEMPLATES = [
 ];
 
 const EXTRACTED = {
+  planId: "server-plan", conflicts: [],
   contract: { template: "text_basic", version: 1, params: { max_length: 800 } },
   extraction: {
     template: "text_basic", version: 1, status: "EXTRACTED",
@@ -588,180 +594,57 @@ describe("submit task — extracted checks (#101)", () => {
     fireEvent.click(screen.getByRole("button", { name: /find agents/i }));
     await screen.findByRole("dialog", { name: /pick your agent/i });
     fireEvent.click(screen.getByRole("button", { name: "Select" }));
+    await screen.findByRole("button", { name: /confirm & book/i });
     return screen.findByRole("region", { name: /what booking agrees to/i });
   }
 
   async function chooseTextTerms() {
+    fireEvent.click(screen.getByText("Advanced output terms"));
     const terms = await screen.findByLabelText(/output terms/i);
     await screen.findByRole("option", { name: "Text" });
     fireEvent.change(terms, { target: { value: "text_basic@1" } });
   }
 
-  it("keeps each agent's own terms when no Output terms are chosen, listing what it read as advice", async () => {
-    let previewSent: Record<string, unknown> | null = null;
-    let booked: Record<string, unknown> | null = null;
-    server.use(
-      http.get("*/api/catalogue/templates", () => ok(TEXT_TEMPLATES)),
-      // The description says JSON, but nothing chose a Template: the draft is read against text_basic.
-      http.post("*/api/contracts/draft", () => ok(EXTRACTED)),
-      http.post("*/api/tasks/match-preview", async ({ request }) => {
-        previewSent = (await request.json()) as Record<string, unknown>;
-        return ok(previewBody);
-      }),
-      http.post("*/api/tasks/direct", async ({ request }) => {
-        booked = (await request.json()) as Record<string, unknown>;
-        return ok({ id: "t-1", status: "SUBMITTED" });
-      }),
-    );
-    const checks = await searchAndPick();
-
-    // No Template the Client didn't choose may rule an Agent out (a JSON Agent stays on the shortlist).
-    expect(previewSent).not.toHaveProperty("contract");
-    expect(within(checks).getByRole("list", { name: /^checked automatically/i }))
-      .toHaveTextContent(/agent.s own output terms/i);
-    expect(within(checks).getByRole("list", { name: /not checked automatically/i }))
-      .toHaveTextContent(/no more than 800 characters.*choose output terms/i);
-
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
-    await waitFor(() => expect(booked).not.toBeNull());
-    expect(booked).not.toHaveProperty("contract");
-    expect(booked).not.toHaveProperty("extraction");
-  });
-
-  it("extracts the description before the search and books the extracted terms", async () => {
-    const order: string[] = [];
-    let draftSent: Record<string, unknown> | null = null;
-    let previewSent: Record<string, unknown> | null = null;
-    let booked: Record<string, unknown> | null = null;
-    server.use(
-      http.get("*/api/catalogue/templates", () => ok(TEXT_TEMPLATES)),
-      http.post("*/api/contracts/draft", async ({ request }) => {
-        order.push("draft");
-        draftSent = (await request.json()) as Record<string, unknown>;
-        return ok(EXTRACTED);
-      }),
-      http.post("*/api/tasks/match-preview", async ({ request }) => {
-        order.push("preview");
-        previewSent = (await request.json()) as Record<string, unknown>;
-        return ok(previewBody);
-      }),
-      http.post("*/api/tasks/direct", async ({ request }) => {
-        booked = (await request.json()) as Record<string, unknown>;
-        return ok({ id: "t-1", status: "SUBMITTED" });
-      }),
-    );
-    const checks = await searchAndPick(chooseTextTerms);
-
-    expect(order).toEqual(["draft", "preview"]);
-    expect(draftSent).toEqual({ title: "Summarise", description: "the report", template: "text_basic" });
-    expect(previewSent!.contract).toEqual(EXTRACTED.contract);
-    expect(screen.getByText(/held to your output terms: text/i)).toBeInTheDocument();
-    // The mapped requirement is checked automatically, in plain words.
-    const automatic = within(checks).getByRole("list", { name: /^checked automatically/i });
-    expect(automatic).toHaveTextContent(/longest text accepted/i);
-    expect(automatic).toHaveTextContent("800");
-    expect(automatic).toHaveTextContent(/no more than 800 characters/i);
-    // The unmapped one is listed so the Client knows nobody checks it automatically.
-    const yours = within(checks).getByRole("list", { name: /not checked automatically/i });
-    expect(yours).toHaveTextContent(/keep it upbeat/i);
-    expect(automatic).not.toHaveTextContent(/keep it upbeat/i);
-
-    fireEvent.click(screen.getByRole("button", { name: /confirm & book/i }));
-    await waitFor(() => expect(booked).not.toBeNull());
-    expect(booked!.contract).toEqual(EXTRACTED.contract);
-    // The task keeps what the booking card showed, so its page can list what the Client judges.
-    expect(booked!.extraction).toEqual(EXTRACTED.extraction);
-  });
-
-  it("labels a term the Client set in Output terms as theirs, even when the description asked the same", async () => {
+  it.each([false,true])("uses server-owned checks for inferred and manual terms (%s)", async (manual) => {
+    const requests: Record<string, unknown>[] = [];
     server.use(
       http.get("*/api/catalogue/templates", () => ok(TEXT_TEMPLATES)),
       http.post("*/api/contracts/draft", () => ok(EXTRACTED)),
-      http.post("*/api/tasks/match-preview", () => ok(previewBody)),
-    );
-    renderPage();
-    fillBasics("30");
-    await pickCategory();
-    const terms = await screen.findByLabelText(/output terms/i);
-    await screen.findByRole("option", { name: "Text" });
-    fireEvent.change(terms, { target: { value: "text_basic@1" } });
-    fireEvent.change(await screen.findByLabelText(/longest text accepted/i), { target: { value: "800" } });
-    fireEvent.click(screen.getByRole("button", { name: /find agents/i }));
-    await screen.findByRole("dialog", { name: /pick your agent/i });
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
-    const checks = await screen.findByRole("region", { name: /what booking agrees to/i });
-    const automatic = within(checks).getByRole("list", { name: /^checked automatically/i });
-    expect(automatic).toHaveTextContent(/from your output terms/i);
-    expect(automatic).not.toHaveTextContent(/from your description/i);
-  });
-
-  it("keeps the Client's own output terms over an extracted value for the same term", async () => {
-    let draftSent: Record<string, unknown> | null = null;
-    let previewSent: Record<string, unknown> | null = null;
-    server.use(
-      http.post("*/api/contracts/draft", async ({ request }) => {
-        draftSent = (await request.json()) as Record<string, unknown>;
-        return ok({
-          contract: { template: "file_basic", version: 1, params: { max_bytes: 999 } },
-          extraction: { template: "file_basic", version: 1, status: "EXTRACTED", requirements: [
-            { text: "Under 999 bytes", mapped: true, check: "FILE_MAX_BYTES", params: { max_bytes: 999 } },
-          ] },
-        });
-      }),
       http.post("*/api/tasks/match-preview", async ({ request }) => {
-        previewSent = (await request.json()) as Record<string, unknown>;
+        requests.push(await request.json() as Record<string, unknown>);
         return ok(previewBody);
       }),
-    );
-    renderPage();
-    fillBasics("30");
-    await pickCategory();
-    const terms = await screen.findByLabelText(/output terms/i);
-    await screen.findByRole("option", { name: "File" });
-    fireEvent.change(terms, { target: { value: "file_basic@1" } });
-    fireEvent.change(await screen.findByLabelText(/largest file accepted/i), { target: { value: "5000" } });
-    fireEvent.click(screen.getByRole("button", { name: /find agents/i }));
-    await screen.findByRole("dialog", { name: /pick your agent/i });
-
-    expect(draftSent!.template).toBe("file_basic");
-    expect(previewSent!.contract).toEqual({ template: "file_basic", version: 1, params: { max_bytes: 5000 } });
-    fireEvent.click(screen.getByRole("button", { name: "Select" }));
-    const checks = await screen.findByRole("region", { name: /what booking agrees to/i });
-    expect(within(checks).getByRole("list", { name: /not checked automatically/i }))
-      .toHaveTextContent(/under 999 bytes.*your output terms set this differently/i);
-  });
-
-  it("says nothing is checked from the description when extraction is unavailable, and still searches", async () => {
-    let previewSent: Record<string, unknown> | null = null;
-    server.use(
-      http.post("*/api/contracts/draft", () => ok({
-        contract: { template: "text_basic", version: 1, params: {} },
-        extraction: { template: "text_basic", version: 1, status: "UNAVAILABLE", requirements: [] },
-      })),
-      http.post("*/api/tasks/match-preview", async ({ request }) => {
-        previewSent = (await request.json()) as Record<string, unknown>;
-        return ok(previewBody);
+      http.post("*/api/tasks/direct", async ({ request }) => {
+        requests.push(await request.json() as Record<string, unknown>);
+        return ok({id:"t-1"});
       }),
     );
-    const checks = await searchAndPick();
-    expect(previewSent).not.toHaveProperty("contract");
-    expect(checks).toHaveTextContent(/couldn.t read the requirements in your description/i);
-    expect(checks).toHaveTextContent(/agent.s own output terms/i);
+    const checks = await searchAndPick(manual ? chooseTextTerms : undefined);
+    expect(checks).toHaveTextContent("800");
+    expect(checks).toHaveTextContent("Keep it upbeat");
+    fireEvent.click(screen.getByRole("button", {name:/confirm & book/i}));
+    await waitFor(() => expect(requests).toHaveLength(2));
+    for (const request of requests) {
+      expect(request.planId).toBe("server-plan");
+      expect(request).not.toHaveProperty("extraction");
+      expect(request.contract).toEqual(manual ? {template:"text_basic",version:1,params:{}} : undefined);
+    }
   });
 
-  it("treats a failed extraction call like an unavailable one", async () => {
+  it.each(["conflict", "unavailable", "failure"])("blocks search and keeps the brief on %s", async kind => {
     let searched = false;
-    server.use(
-      http.post("*/api/contracts/draft", () => HttpResponse.json(
-        { success: false, code: "INTERNAL_ERROR", message: "boom", data: null }, { status: 500 })),
-      http.post("*/api/tasks/match-preview", () => {
-        searched = true;
-        return ok(previewBody);
-      }),
-    );
-    const checks = await searchAndPick();
-    expect(searched).toBe(true);
-    expect(checks).toHaveTextContent(/couldn.t read the requirements in your description/i);
+    server.use(http.post("*/api/contracts/draft", () => kind === "failure" ?
+      HttpResponse.json({success:false,message:"Retry",code:"EXTRACTION_UNAVAILABLE"},{status:503})
+      : ok(kind === "conflict" ? {...EXTRACTED, conflicts:["Width 512 versus 1024"]} :
+        {...EXTRACTED, extraction:{...EXTRACTED.extraction,status:"UNAVAILABLE"}})),
+      http.post("*/api/tasks/match-preview", () => { searched = true; return ok(previewBody); }));
+    renderPage();
+    fillBasics("30");
+    await pickCategory();
+    fireEvent.click(screen.getByRole("button", { name: /find agents/i }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(searched).toBe(false);
+    expect(screen.getByLabelText(/description/i)).toHaveValue("the report");
   });
 
   it("says so when the description holds no specific requirement", async () => {
@@ -778,7 +661,10 @@ describe("submit task — extracted checks (#101)", () => {
       http.get("*/api/catalogue/templates", () => ok(TEXT_TEMPLATES)),
       http.post("*/api/contracts/draft", () => {
         drafts += 1;
-        return ok(EXTRACTED);
+        return ok(drafts === 1 ? EXTRACTED : { ...EXTRACTED, planId: "relaxed",
+          contract: { ...EXTRACTED.contract, params: {} },
+          extraction: { ...EXTRACTED.extraction, requirements: [{text:"No more than 800 characters",
+            mapped:false, unmappedReason:"You dropped this term."}] } });
       }),
       http.post("*/api/tasks/match-preview", async ({ request }) => {
         sent.push((await request.json()) as Record<string, unknown>);
@@ -802,19 +688,19 @@ describe("submit task — extracted checks (#101)", () => {
     fireEvent.click(screen.getByRole("button", { name: /find agents/i }));
     fireEvent.click(await screen.findByRole("button", { name: /drop longest text accepted → 1 agent/i }));
     await waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1].contract).toEqual({ template: "text_basic", version: 1, params: {} });
-    expect(drafts).toBe(1);
+    expect(sent[1]).toMatchObject({planId:"relaxed", removed:["max_length"]});
+    expect(drafts).toBe(2);
 
     fireEvent.click(await screen.findByRole("button", { name: "Select" }));
     const checks = await screen.findByRole("region", { name: /what booking agrees to/i });
-    expect(within(checks).getByRole("list", { name: /not checked automatically/i }))
+    expect(checks)
       .toHaveTextContent(/no more than 800 characters.*you dropped this term/i);
   });
 
   it("states the review and response windows the booking agrees to", async () => {
     server.use(
-      http.get("*/api/catalogue/review-windows", () =>
-        ok({ reviewSeconds: 172800, agentResponseSeconds: 3600, clientDecisionSeconds: 1800 })),
+      http.post("*/api/contracts/draft", () => ok({...EXTRACTED, contract:{...EXTRACTED.contract,
+        policy:{reviewSeconds:172800,responseSeconds:3600,decisionSeconds:1800}}})),
       http.post("*/api/tasks/match-preview", () => ok(previewBody)),
     );
     const checks = await searchAndPick();

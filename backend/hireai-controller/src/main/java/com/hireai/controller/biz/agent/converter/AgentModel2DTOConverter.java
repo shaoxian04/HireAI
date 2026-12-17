@@ -22,6 +22,7 @@ public final class AgentModel2DTOConverter {
                 version.id(),
                 version.versionNumber(),
                 new AgentDTO.OutputSpecDTO(spec.format().name(), spec.schema(), spec.acceptanceCriteria()),
+                Acceptance2DTOConverter.toDTO(version.defaultContract()),
                 Acceptance2DTOConverter.toDTO(version.offer(), version.pricing().price()),
                 version.capabilityCategories(),
                 version.webhookUrl(),

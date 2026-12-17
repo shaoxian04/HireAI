@@ -22,6 +22,7 @@ import { ResultView } from "@/components/ResultView";
 import { ResultReviewBar } from "@/components/ResultReviewBar";
 import { RatingPrompt } from "@/components/RatingPrompt";
 import { DisputeProgressPanel } from "@/components/DisputeProgressPanel";
+import { Coverage } from "@/components/AcceptancePlan";
 import { ContractPanel } from "@/components/AcceptanceTerms";
 import { ItemsPanel } from "@/components/ItemsPanel";
 import { InspectionCard } from "@/components/sampling/InspectionSummary";
@@ -97,7 +98,7 @@ function TaskDetail() {
   // (ARBITRATING -> RULED -> ESCALATED -> RESOLVED) before the task itself leaves DISPUTED.
   useEffect(() => {
     if (!task) return;
-    if (task.status !== "RESOLVED") return;
+    if (task.status !== "RESOLVED" || (!task.rejectionReason && !task.rejection && (task.resolution === "ACCEPTED" || task.contract?.aiReview))) return;
     let cancelled = false;
     api<DisputeOutcomeDTO>(`/disputes/by-task/${task.id}`)
       .then((o) => { if (!cancelled) setOutcome(o); })
@@ -116,20 +117,21 @@ function TaskDetail() {
   // While the task is back with its agent (QUEUED/EXECUTING) it may be a rework (#98): the report
   // then says what failed. A first dispatch has no report yet, so that fetch is a quiet 404.
   const hasResult = !!result;
+  const itemChecks = !!task?.items?.length;
   const reworkable = task?.status === "QUEUED" || task?.status === "EXECUTING";
   useEffect(() => {
-    if (task?.status !== "SPEC_VIOLATION" && !hasResult && !reworkable) return;
+    if (itemChecks || (task?.status !== "SPEC_VIOLATION" && !hasResult && !reworkable)) return;
     let cancelled = false;
     const fetchReport = () =>
       api<ValidationReportDTO>(`/tasks/${id}/validation`)
         .then((v) => { if (!cancelled) setValidation(v); })
         .catch(() => { /* no report — panel still renders without the drawer */ });
-    fetchReport();
+    if (!reworkable) fetchReport();
     // A rework can happen without the status the poller sees ever changing (EXECUTING → a result
     // the checks reject → EXECUTING again), so the report is re-read while the task is with its agent.
     const t = reworkable ? setInterval(fetchReport, POLL_MS) : undefined;
     return () => { cancelled = true; if (t) clearInterval(t); };
-  }, [task?.status, id, hasResult, reworkable]);
+  }, [task?.status, id, hasResult, reworkable, itemChecks]);
 
   // The hand-off history (#75, #93): re-read whenever the status moves, so a failover or a declined
   // contract shows up. Best-effort: on any error the section just stays off.
@@ -343,6 +345,9 @@ function TaskDetail() {
           </h2>
           <div className="mt-2">
             <ContractPanel contract={task.contract} />
+            {task.contract && task.extraction?.formatVersion === 2 && (
+              <Coverage frozen contract={task.contract} extraction={task.extraction} />
+            )}
             {task.templateFallback && (
               <div className="mt-3">
                 <VersionFallbackNotice fallback={task.templateFallback} context="task" />

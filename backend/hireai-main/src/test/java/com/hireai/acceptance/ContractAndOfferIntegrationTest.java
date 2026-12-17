@@ -93,7 +93,7 @@ class ContractAndOfferIntegrationTest extends WholeAppIntegrationTest {
         assertThat(term.path("params").path("schema").path("oneOf")).extracting(JsonNode::asText)
                 .containsExactly(SCHEMA);
         // The app writes the same Offer the V39 backfill derives for an older version.
-        assertThat(jdbc.queryForObject("SELECT offer = offer_from_output_spec(output_spec) FROM agent_versions "
+        assertThat(jdbc.queryForObject("SELECT output_spec IS NULL AND offer = offer_from_output_spec(agent_delivery(default_contract, delivery_description)) FROM agent_versions "
                 + "WHERE agent_id = ?::uuid", Boolean.class, agentId)).isTrue();
         // The output spec is still returned unchanged beside the Offer.
         assertThat(get("/api/agents/" + agentId).path("currentVersion").path("outputSpec").path("schema").asText())

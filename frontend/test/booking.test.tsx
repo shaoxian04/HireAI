@@ -18,6 +18,7 @@ beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
   localStorage.clear();
+  sessionStorage.clear();
   push.mockClear();
 });
 afterAll(() => server.close());
@@ -67,6 +68,8 @@ describe("direct booking", () => {
     await userEvent.type(screen.getByLabelText(/title/i), "Summarise Q2");
     await userEvent.type(screen.getByLabelText(/description/i), "Summarise the Q2 report");
     await userEvent.click(screen.getByRole("button", { name: /book/i }));
+    expect(capturedBody).toBeNull();
+    await userEvent.click(await screen.findByRole("button", { name: /book and freeze/i }));
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/client/tasks/t-direct-1"));
     expect(capturedBody).toMatchObject({ budget: 10 }); // always the agent's price, never client-editable
   });

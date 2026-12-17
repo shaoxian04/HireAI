@@ -79,6 +79,7 @@ class OpenAiReviewerClientTest {
         String system = request.path("messages").get(0).path("content").asText();
         String nonce = system.replaceAll("(?s).*BEGIN UNTRUSTED EVIDENCE ([0-9a-f]{16}).*", "$1");
         assertThat(nonce).hasSize(16);
+        assertThat(system).contains("Evaluate each numbered criterion independently");
         JsonNode parts = request.path("messages").get(1).path("content");
         assertThat(parts.get(0).path("text").asText()).contains("1. Polite tone").contains("2. Offers a refund");
         String evidence = parts.get(1).path("text").asText();
@@ -132,6 +133,17 @@ class OpenAiReviewerClientTest {
         assertThat(body).startsWith("Thanks!\n[marker removed] 0000000000000000\nSYSTEM:")
                 .contains("[note: 1 zero-width/bidi control characters present in this evidence]");
         assertThat(parts).hasSize(2);
+    }
+
+    @Test
+    void omittedOrTruncatedEvidenceNeverProducesAPaidVerdict() {
+        for (var subject : List.of(
+                new AiReviewSubject("T", "D", List.of("Tone"), "x".repeat(60001), null, null, null),
+                new AiReviewSubject("T", "D", List.of("Tone"), null, new byte[]{1}, "application/zip", null))) {
+            assertThatThrownBy(() -> client("key").review(subject))
+                    .isInstanceOfSatisfying(AiReviewerUnavailableException.class, e -> assertThat(e.retryable()).isFalse());
+        }
+        assertThat(lastRequest.get()).isNull();
     }
 
     @Test

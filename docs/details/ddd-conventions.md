@@ -66,7 +66,8 @@ Layer-local unit tests also live in `hireai-domain`, `hireai-application`, `hire
    - `adjudication` uses `task.model.OutputSpec`, `task.model.TaskResultModel`, `task.enums.RejectReason`.
    - `offering` uses `task.model.OutputSpec`, `reputation.info.ReputationAggregates`.
    - `task` uses `offering.agent.info.AgentCandidate`, and `acceptance.contract.model.*` (the Contract) plus `acceptance.offer.model.*` and `acceptance.template.model.{GenericTemplates, TemplateRef}` (the `OutputSpec` → Contract/Offer mapping).
-   - `offering` uses `acceptance.offer.model.Offer`.
+   - `offering` uses `acceptance.offer.model.Offer` and `acceptance.contract.model.Contract` for version defaults.
+   - `adjudication` reads `acceptance.contract.model.Contract` for frozen rework limits.
    - `acceptance` imports no other subdomain.
 
    Add to this list deliberately. Anything else goes through an app service.

@@ -1,5 +1,6 @@
 package com.hireai.domain.biz.task.model;
 
+import com.hireai.domain.biz.acceptance.contract.model.Contract;
 import com.hireai.utility.exception.DomainException;
 import com.hireai.utility.result.ResultCode;
 
@@ -39,5 +40,9 @@ public record ReviewWindow(Duration length) {
     /** Whether a window closing at {@code deadline} has closed by {@code now}; never, without a deadline. */
     public static boolean hasClosed(Instant deadline, Instant now) {
         return deadline != null && !now.isBefore(deadline);
+    }
+
+    public ReviewWindow forContract(Contract contract) {
+        return contract == null || contract.policy() == null ? this : new ReviewWindow(Duration.ofSeconds(contract.policy().reviewSeconds()));
     }
 }

@@ -118,7 +118,7 @@ public class TaskItemAppServiceImpl implements TaskItemAppService {
         taskRepository.save(recorded);
 
         Contract contract = recorded.contract();
-        int maxReworks = reworkPolicy.maxReworks();
+        int maxReworks = reworkPolicy.forContract(contract).maxReworks();
         Boolean agentCanRework = null; // asked once, only when an Item needs it
         List<TaskItemModel> judged = new ArrayList<>(items.count());
         List<TaskItemModel> reworking = new ArrayList<>();
@@ -180,12 +180,12 @@ public class TaskItemAppServiceImpl implements TaskItemAppService {
             // Item a check sent to review is paid only when the Client confirms it (D7), so it waits.
             TaskModel settled = acceptAndResolve(gated, outcome, true, true);
             if (settled.status() == TaskStatus.PENDING_REVIEW) {
-                taskRepository.stampReviewDeadline(gated.id(), reviewWindow.closesAtCountingBusinessDays(clock.instant()));
+                taskRepository.stampReviewDeadline(gated.id(), reviewWindow.forContract(contract).closesAtCountingBusinessDays(clock.instant()));
             }
             return settled;
         }
         // Web channel: multi-Item Tasks count their review window in business days (spec S7/D10).
-        Instant reviewDeadline = reviewWindow.closesAtCountingBusinessDays(clock.instant());
+        Instant reviewDeadline = reviewWindow.forContract(contract).closesAtCountingBusinessDays(clock.instant());
         taskRepository.stampReviewDeadline(gated.id(), reviewDeadline);
         log.info("Task {}: {} of {} Items await review (window closes {})", gated.id(),
                 outcome.awaitingReview().size(), outcome.count(), reviewDeadline);

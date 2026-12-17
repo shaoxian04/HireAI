@@ -1,5 +1,6 @@
 package com.hireai.controller.biz.acceptance.dto;
 
+import com.hireai.domain.biz.acceptance.contract.model.AcceptancePolicy;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -21,10 +22,13 @@ public record ContractRequest(
         @NotBlank @Size(max = 64) String template,
         @NotNull @Positive Integer version,
         @Size(max = 32) Map<String, Object> params,
-        @Size(max = 32) List<@NotBlank @Size(max = 64) String> checks
+        @Size(max = 32) List<@NotBlank @Size(max = 64) String> checks,
+        AcceptancePolicy policy,
+        @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
+        @jakarta.validation.constraints.Null @io.swagger.v3.oas.annotations.media.Schema(hidden = true) Object aiReview
 ) {
 
     public ContractRequest(String template, Integer version, Map<String, Object> params) {
-        this(template, version, params, null);
+        this(template, version, params, null, null, null);
     }
 }

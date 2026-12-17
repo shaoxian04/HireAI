@@ -149,6 +149,7 @@ export function InspectionReport({
   extraction?: ExtractionDTO | null;
 }) {
   const yours = requirementsYouJudge(extraction, contract);
+  const showManual = yours.length > 0 || (!contract?.aiReview && extraction?.formatVersion !== 2);
   const stamp = STAMP[report.verdict] ?? STAMP.FAIL;
   const anomalies = report.anomalies ?? [];
   const findings = report.findings ?? [];
@@ -206,43 +207,45 @@ export function InspectionReport({
             </li>
           );
         })}
-        <li className="flex items-start gap-3 bg-amber/[0.06] px-5 py-3">
-          <Mark state="yours" />
-          <div className="min-w-0 pt-0.5">
-            <p className="text-[0.9375rem] font-medium text-fg">
-              <span className="sr-only">
-                {awaitingYou ? "For you to check: " : autoAccepted ? "Not checked: " : "Checked by you: "}
-              </span>
-              {awaitingYou
-                ? "Does it meet the acceptance criteria? That one is yours to judge."
-                : autoAccepted
-                  ? "Acceptance criteria not judged: the review window closed first"
-                  : "Acceptance criteria, judged by you when you reviewed it"}
-            </p>
-            {(spec.acceptanceCriteria || yours.length === 0) && (
-              <p className="mt-0.5 text-sm text-muted">
-                {spec.acceptanceCriteria
-                  ? spec.acceptanceCriteria
-                  : "The contract sets no acceptance criteria, so judge it against your brief."}
+        {showManual && (
+          <li className="flex items-start gap-3 bg-amber/[0.06] px-5 py-3">
+            <Mark state="yours" />
+            <div className="min-w-0 pt-0.5">
+              <p className="text-[0.9375rem] font-medium text-fg">
+                <span className="sr-only">
+                  {awaitingYou ? "For you to check: " : autoAccepted ? "Not checked: " : "Checked by you: "}
+                </span>
+                {awaitingYou
+                  ? "Does it meet the acceptance criteria? That one is yours to judge."
+                  : autoAccepted
+                    ? "Acceptance criteria not judged: the review window closed first"
+                    : "Acceptance criteria, judged by you when you reviewed it"}
               </p>
-            )}
-            {yours.length > 0 && (
-              <>
-                <p id="inspection-yours-h" className="mt-1.5 text-sm text-muted">
-                  From your description, not checked automatically: you judge these.
+              {(spec.acceptanceCriteria || yours.length === 0) && (
+                <p className="mt-0.5 text-sm text-muted">
+                  {spec.acceptanceCriteria
+                    ? spec.acceptanceCriteria
+                    : "The contract sets no acceptance criteria, so judge it against your brief."}
                 </p>
-                <ul aria-labelledby="inspection-yours-h" className="mt-1.5 space-y-1.5">
-                  {yours.map((r, i) => (
-                    <li key={i} className="border-l-2 border-amber pl-2.5">
-                      <p className="text-sm text-fg">&ldquo;{r.text}&rdquo;</p>
-                      <p className="text-xs text-dim">{r.why}</p>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </div>
-        </li>
+              )}
+              {yours.length > 0 && (
+                <>
+                  <p id="inspection-yours-h" className="mt-1.5 text-sm text-muted">
+                    From your description, not checked automatically: you judge these.
+                  </p>
+                  <ul aria-labelledby="inspection-yours-h" className="mt-1.5 space-y-1.5">
+                    {yours.map((r, i) => (
+                      <li key={i} className="border-l-2 border-amber pl-2.5">
+                        <p className="text-sm text-fg">&ldquo;{r.text}&rdquo;</p>
+                        <p className="text-xs text-dim">{r.why}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          </li>
+        )}
       </ol>
       {anomalies.length > 0 && (
         <div className="border-t border-line px-5 py-4">

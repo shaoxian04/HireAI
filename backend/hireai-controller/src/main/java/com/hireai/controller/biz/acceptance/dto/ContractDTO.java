@@ -1,5 +1,6 @@
 package com.hireai.controller.biz.acceptance.dto;
 
+import com.hireai.domain.biz.acceptance.contract.model.AcceptancePolicy;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
@@ -14,10 +15,11 @@ import java.util.Map;
  * Client booked with its frozen fee (spec S10), absent when there is none.
  */
 public record ContractDTO(String template, int version, Map<String, Object> params,
-                          @JsonInclude(JsonInclude.Include.NON_NULL) AiReviewTermsDTO aiReview) {
+                          @JsonInclude(JsonInclude.Include.NON_NULL) AiReviewTermsDTO aiReview,
+                          @JsonInclude(JsonInclude.Include.NON_NULL) AcceptancePolicy policy) {
 
     public ContractDTO(String template, int version, Map<String, Object> params) {
-        this(template, version, params, null);
+        this(template, version, params, null, null);
     }
 
     public record AiReviewTermsDTO(List<String> criteria, BigDecimal fee) {

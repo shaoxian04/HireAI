@@ -357,7 +357,7 @@ function TemplateEditor({
           {template.description && <p className="text-sm text-muted">{template.description}</p>}
           {isOwn && (
             <p className="text-xs text-dim">
-              Required: your output contract uses this Template, and direct bookings are judged under it.
+              Your default uses this template. Keep its values within the offered ranges.
             </p>
           )}
         </div>
