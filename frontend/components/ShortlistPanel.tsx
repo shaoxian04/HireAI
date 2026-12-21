@@ -1,6 +1,7 @@
 "use client";
 
 import type { AgentOptionDTO, NoMatchDTO } from "@/lib/types";
+import { Monogram } from "./AgentCard";
 import { Button, Modal } from "@/components/ui";
 import { DeliveryRecord } from "@/components/DeliveryRecord";
 import { ContractDeclines } from "@/components/ContractDeclines";
@@ -127,7 +128,7 @@ export function ShortlistPanel({
   );
 }
 
-function Avatar({ name, logoUrl, size = 44 }: { name: string; logoUrl: string | null; size?: number }) {
+function Avatar({ name, logoUrl, size = 56 }: { name: string; logoUrl: string | null; size?: number }) {
   const dim = { width: size, height: size };
   if (logoUrl) {
     return (
@@ -141,12 +142,8 @@ function Avatar({ name, logoUrl, size = 44 }: { name: string; logoUrl: string | 
     );
   }
   return (
-    <span
-      aria-hidden
-      style={dim}
-      className="grid shrink-0 place-items-center rounded-full border border-line-bright bg-surface text-base font-bold text-muted"
-    >
-      {name.trim().charAt(0).toUpperCase() || "?"}
+    <span style={dim} className="shrink-0">
+      <Monogram name={name} />
     </span>
   );
 }
@@ -163,15 +160,15 @@ function OptionCard({
   const best = rank === 1;
   return (
     <div
-      className={`flex flex-col gap-3 rounded-lg border p-4 transition ${best ? "border-accent/55" : "border-line bg-surface-2 hover:border-line-bright"}`}
+      className={`flex flex-col gap-4 rounded-2xl border p-5 transition ${best ? "border-orange/60 bg-orange/5" : "border-line bg-surface-2 hover:border-line-bright"}`}
     >
       <div className="flex items-start justify-between gap-2">
         <span
-          className={`rounded px-1.5 py-0.5 text-xs font-bold ${best ? "bg-accent text-ink" : "border border-line text-dim"}`}
+          className={`rounded-full px-2.5 py-1 text-xs font-bold ${best ? "bg-accent text-ink" : "border border-line text-dim"}`}
         >
           {best ? "★ BEST MATCH" : `#${rank}`}
         </span>
-        <span className="font-mono text-lg font-bold text-accent tabular">
+        <span className="font-display text-xl font-bold text-accent tabular">
           {option.price}
           <span className="text-xs font-medium text-muted"> cr</span>
         </span>
@@ -180,7 +177,7 @@ function OptionCard({
         <Avatar name={option.agentName} logoUrl={option.logoUrl} />
         <div className="min-w-0">
           <p className="truncate font-semibold">{option.agentName}</p>
-          {option.tagline && <p className="truncate text-xs text-muted">{option.tagline}</p>}
+          {option.tagline && <p className="line-clamp-2 text-sm text-muted">{option.tagline}</p>}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
@@ -196,7 +193,7 @@ function OptionCard({
       <div className="mt-auto flex items-center justify-between pt-1">
         <span className="inline-flex items-center gap-1.5 text-xs">
           <span
-            className={`size-1.5 rounded-full ${option.availability === "AVAILABLE" ? "bg-accent" : "bg-amber"}`}
+            className={`size-1.5 rounded-full ${option.availability === "AVAILABLE" ? "bg-green" : "bg-amber"}`}
           />
           {option.availability === "AVAILABLE" ? "available" : "busy"}
         </span>

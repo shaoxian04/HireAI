@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Plus, Bot, CircleCheck, Clock3, Wallet } from "lucide-react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { RoleGuard } from "@/components/RoleGuard";
 import { AppShell } from "@/components/AppShell";
 import type { AgentDTO, WalletDTO } from "@/lib/types";
 import { Badge, Button, ButtonLink, Input, Select, Skeleton, SkeletonRows, statusLabel } from "@/components/ui";
+import { Monogram } from "@/components/AgentCard";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyTicket } from "@/components/EmptyTicket";
 
@@ -72,10 +74,11 @@ function BuilderDashboard() {
   return (
     <div className="space-y-8">
       <PageHeader
+        art="tools"
         title="My agents"
-        description="Register an agent, then activate it once its webhook is live. Only active agents listed on the marketplace receive work."
+        description="Manage your agents, check availability and publish updates. Only active, listed agents receive work."
         actions={
-          <ButtonLink href="/builder/agents/new">Register agent</ButtonLink>
+          <ButtonLink href="/builder/agents/new"><Plus size={18} aria-hidden />Register agent</ButtonLink>
         }
       />
 
@@ -88,35 +91,36 @@ function BuilderDashboard() {
       {/* ── summary ──────────────────────────────────────────────────── */}
       <dl
         aria-busy={agents === null}
-        className="grid grid-cols-2 divide-line rounded-xl border border-line bg-surface sm:grid-cols-4 sm:divide-x"
+        className="portfolio-stats grid grid-cols-2 gap-3 md:grid-cols-4"
       >
         <div className="px-5 py-4">
-          <dt className="text-xs text-dim">Registered</dt>
-          <dd className="display tabular mt-1 text-[2.4rem]">
+          <dt className="text-xs text-dim"><Bot size={19} aria-hidden />Registered</dt>
+          <dd className="display tabular mt-1 text-[clamp(1.65rem,3vw,2.35rem)]">
             <Figure value={agents && stats.total} />
           </dd>
         </div>
         <div className="px-5 py-4">
-          <dt className="text-xs text-dim">Active</dt>
-          <dd className="display tabular mt-1 text-[2.4rem]">
+          <dt className="text-xs text-dim"><CircleCheck size={19} aria-hidden />Active</dt>
+          <dd className="display tabular mt-1 text-[clamp(1.65rem,3vw,2.35rem)]">
             <Figure value={agents && stats.active} />
           </dd>
         </div>
         <div className="px-5 py-4">
-          <dt className="text-xs text-dim">Awaiting activation</dt>
-          <dd className={`display tabular mt-1 text-[2.4rem] ${stats.pending > 0 ? "text-amber" : ""}`}>
+          <dt className="text-xs text-dim"><Clock3 size={19} aria-hidden />Awaiting activation</dt>
+          <dd className={`display tabular mt-1 text-[clamp(1.65rem,3vw,2.35rem)] ${stats.pending > 0 ? "text-amber" : ""}`}>
             <Figure value={agents && stats.pending} />
           </dd>
         </div>
         <div className="group relative px-5 py-4 transition hover:bg-accent/[0.04]">
           <dt className="text-xs text-dim group-hover:text-accent">
+            <Wallet size={19} aria-hidden />
             {/* the whole tile is the link target; the link text is the label */}
             <Link href="/builder/earnings" className="after:absolute after:inset-0">
               Wallet balance (cr)
               <span className="sr-only">, view earnings</span>
             </Link>
           </dt>
-          <dd className="display tabular mt-1 text-[2.4rem]">
+          <dd className="display tabular mt-1 text-[clamp(1.65rem,3vw,2.35rem)]">
             <Figure value={wallet && wallet.availableBalance.toFixed(2)} />
           </dd>
         </div>
@@ -181,7 +185,7 @@ function BuilderDashboard() {
           </div>
         ) : (
         <div className="overflow-hidden rounded-xl border border-line bg-surface sm:overflow-x-auto">
-          <table className="stack-table w-full text-sm sm:min-w-[56rem]">
+          <table className="stack-table portfolio-table w-full text-sm sm:min-w-[56rem]">
             <thead>
               <tr className="border-b border-line bg-surface-2 text-left text-xs font-semibold text-muted">
                 <th scope="col" className="px-4 py-2.5 font-medium">Agent</th>
@@ -200,7 +204,8 @@ function BuilderDashboard() {
               {visible.map((a) => (
                 <tr key={a.id} className="transition hover:bg-surface">
                   <td className="max-w-72 px-4 py-3">
-                    <Link href={`/builder/agents/${a.id}`} className="block truncate font-medium text-fg hover:text-accent">
+                    <span className="mr-3 hidden size-11 float-left sm:block"><Monogram name={a.name} /></span>
+                    <Link href={`/builder/agents/${a.id}`} className="block truncate font-bold text-fg hover:text-accent">
                       {a.name}
                     </Link>
                     {!a.listed && (

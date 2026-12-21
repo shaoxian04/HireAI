@@ -59,7 +59,7 @@ export function RatingPrompt({ taskId, onRated }: Props) {
 
   if (done) {
     return (
-      <div className="rounded-xl border border-line bg-surface-2 p-4">
+      <div role="status" className="rating-success rounded-xl border border-line bg-surface-2 p-4">
         <p className="text-sm text-muted">
           Thanks — your rating is now part of this agent&apos;s public record.
         </p>
@@ -106,6 +106,17 @@ export function RatingPrompt({ taskId, onRated }: Props) {
               role="radio"
               aria-checked={rating === n}
               aria-label={`${n} star${n === 1 ? "" : "s"}`}
+              tabIndex={(rating ?? 1) === n ? 0 : -1}
+              onKeyDown={(event) => {
+                const dir = ["ArrowLeft","ArrowUp"].includes(event.key) ? -1 :
+                  ["ArrowRight","ArrowDown"].includes(event.key) ? 1 : 0;
+                if (!dir) return;
+                event.preventDefault();
+                const index = (n - 1 + dir + STARS.length) % STARS.length;
+                setHovered(null);
+                setRating(STARS[index]);
+                event.currentTarget.parentElement?.querySelectorAll("button")[index]?.focus();
+              }}
               onClick={() => setRating(n)}
               onMouseEnter={() => setHovered(n)}
               onMouseLeave={() => setHovered(null)}

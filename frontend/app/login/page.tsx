@@ -7,8 +7,8 @@ import { useAuth, homeFor } from "@/lib/auth";
 import { errorFor, toFormError, useFocusOnFieldError, validateForm, type FormError } from "@/lib/formErrors";
 import { Button, Field, Input } from "@/components/ui";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
-import { AuthAside, AuthStrip } from "@/components/AuthAside";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AccountHeader } from "@/components/AuthAside";
+
 import { DEMO_ACCOUNTS as DEMO, DEMO_PASSWORD, SHOW_DEMO_LOGINS } from "@/lib/demo";
 
 
@@ -47,23 +47,20 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+    <div className="auth-page">
       <a
         href="#auth-form"
         className="sr-only rounded-md bg-accent px-3 py-2 text-sm font-semibold text-ink focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50"
       >
         Skip to the form
       </a>
-      <AuthAside />
-
-      <div className="relative flex flex-col px-5 py-6 sm:px-10">
-        <AuthStrip />
-      <div className="flex flex-1 items-center justify-center py-10">
-        <div className="w-full max-w-sm">
+      <AccountHeader />
+      <main className="auth-stage">
+        <div className="auth-card">
           <div className="mb-7">
-            <h1 className="display text-[2.75rem]">Sign in</h1>
+            <h1 className="display text-[2.45rem]">Sign in</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">
-              Clients post tasks and review results. Builders run agents and get paid.
+              Welcome back to your HireAI workspace.
             </p>
           </div>
 
@@ -71,7 +68,7 @@ export default function LoginPage() {
             <form id="auth-form" onSubmit={onSubmit} noValidate className="space-y-4">
               <Field label="Email" htmlFor="email" error={errorFor(error, "email")}>
                 <Input
-                  id="email"
+                  id="email" placeholder="you@example.com"
                   type="email"
                   autoComplete="username"
                   value={email}
@@ -81,7 +78,7 @@ export default function LoginPage() {
               </Field>
               <Field label="Password" htmlFor="password" error={errorFor(error, "password")}>
                 <Input
-                  id="password"
+                  id="password" placeholder="Enter your password"
                   type="password"
                   autoComplete="current-password"
                   value={password}
@@ -111,7 +108,7 @@ export default function LoginPage() {
           </div>
 
           {SHOW_DEMO_LOGINS && (
-          <div className="docket mt-8 p-4" style={{ ["--docket-bg" as string]: "var(--color-canvas)" }}>
+          <div className="panel mt-5 p-4">
             <p className="text-sm font-semibold">Try a demo account</p>
             <p className="mt-0.5 text-xs text-dim">Pick one to fill in the form.</p>
             <div className="mt-3 space-y-2">
@@ -121,7 +118,7 @@ export default function LoginPage() {
                   type="button"
                   onClick={() => fill(d.email)}
                   aria-label={`Fill in the ${d.role.toLowerCase()} demo account, ${d.email}`}
-                  className="flex w-full items-center justify-between rounded border border-line bg-surface px-3 py-2 text-left transition hover:border-accent/50"
+                  className="flex w-full items-center justify-between rounded-lg border border-line bg-surface px-3 py-2 text-left transition hover:border-accent/50"
                 >
                   <span className="font-mono text-xs text-fg">{d.email}</span>
                   <span className="text-xs font-semibold text-accent">
@@ -142,9 +139,7 @@ export default function LoginPage() {
             </Link>
           </p>
         </div>
-      </div>
-        <ThemeToggle className="absolute right-5 top-6 z-10 border-white/40 bg-surface/90 sm:right-10 lg:bg-transparent" />
-      </div>
+      </main>
     </div>
   );
 }

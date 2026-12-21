@@ -124,6 +124,21 @@ describe("submit task — shortlist flow", () => {
     expect(captured!.budget).toBe(40);
   });
 
+  it("shows a saved draft and lets the client return to the shortlist before booking", async () => {
+    server.use(http.post("*/api/tasks/match-preview", () => ok(previewBody)));
+    renderPage();
+    fillBasics("30");
+    await pickCategory();
+    expect(await screen.findByText("Draft saved on this device")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", {name:/find agents/i}));
+    fireEvent.click(await screen.findByRole("button", {name:"Select"}));
+    const change = await screen.findByRole("button", {name:/change agent/i});
+    expect(screen.getByLabelText("Booking progress").querySelector("[aria-current]")).toHaveTextContent("Confirm");
+    fireEvent.click(change);
+    expect(await screen.findByRole("dialog",{name:/pick your agent/i})).toBeVisible();
+    expect(screen.queryByRole("button",{name:/confirm & book/i})).toBeNull();
+  });
+
   it("keeps Find agents disabled until a real category is selected", async () => {
     renderPage();
     fillBasics("30");

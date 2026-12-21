@@ -37,6 +37,20 @@ describe("CategoryCombobox", () => {
     expect(screen.getByRole("option", { name: /translation/i })).toBeTruthy();
   });
 
+  it("matches a readable category label and announces the active option", async () => {
+    server.use(http.get("*/api/catalogue/categories", () =>
+      ok([{category:"data-analysis", label:"Data analysis", agentCount:1}])));
+    const commit = vi.fn();
+    render(<CategoryCombobox value="" onChange={commit} />);
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, {target:{value:"data analysis"}});
+    const option = await screen.findByRole("option");
+    expect(input).toHaveAttribute("aria-activedescendant",option.id);
+    fireEvent.keyDown(input,{key:"Enter"});
+    expect(commit).toHaveBeenCalledWith("data-analysis");
+    expect(input).not.toHaveAttribute("aria-activedescendant");
+  });
+
   it("commits the real category on click", async () => {
     useCats();
     const onChange = vi.fn();

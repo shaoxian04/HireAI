@@ -1,0 +1,61 @@
+.auth-page {
+  position:relative;
+  isolation:isolate;
+  min-height:100dvh;
+  background:linear-gradient(110deg,#f0f9ff,#93c6f8);
+  --gutter:clamp(24px,5.7vw,110px);
+}
+.auth-page::before {
+  position:absolute;inset:0;z-index:-1;content:"";
+  background:url(/sky.webp) right bottom / 100% auto no-repeat;
+  mask-image:linear-gradient(to top,black 41vw,transparent 53vw);
+}
+.account-header {
+  display:flex;
+  width:100%;
+  padding:24px var(--gutter);
+  justify-content:space-between;
+  align-items:center;
+}
+.auth-stage {
+  display:grid;
+  min-height:calc(100dvh - 84px);
+  padding:15px var(--gutter) 7vh;
+  align-items:center;
+  width:58%;
+  justify-items:center;
+}
+.auth-card {
+  width:min(100%,478px);
+  padding:clamp(26px,3vw,44px);
+  border-radius:32px;
+  border:1px solid #fff9;
+  background:color-mix(in srgb,var(--color-surface) 92%,transparent);
+  box-shadow:0 22px 70px -12px #13417026,0 3px 9px #24446b05;
+  backdrop-filter:blur(20px);
+}
+.auth-page h1 {font-size:clamp(1.9rem,3vw,2.35rem)}
+.auth-page input {height:48px;border-color:var(--color-line);font-size:15px;padding-inline:15px}
+.auth-page form>button {min-height:49px;margin-top:6px}
+.auth-page label {font-weight:620}
+.auth-page form button:hover {transform:translateY(-1px)}
+:root[data-theme="dark"] .auth-page {background:linear-gradient(145deg,#131b27,#3b577c)}
+:root[data-theme="dark"] .auth-page::before {filter:brightness(.62)}
+:root[data-theme="dark"] .auth-card {border-color:#ffffff26}
+@media(max-width:970px) {
+  .auth-page {--gutter:28px}
+  .auth-stage {width:61%}
+  .auth-page::before { background-size:116% auto; background-position: left bottom; }
+}
+@media(max-width:740px) {
+  .auth-page {--gutter:16px}
+  .account-header {padding:18px 22px}
+  .auth-card {padding:24px; border-radius:25px}
+  .auth-stage {width:100%;min-height:0;padding-bottom:0;min-height:calc(100dvh - 72px);padding-block:10px 35px}
+  .auth-page::before {background-size:180% auto;background-position:right bottom;mask-image:linear-gradient(to top,black 66vw,transparent 92vw)}
+  .auth-card {position:relative;background:color-mix(in srgb,var(--color-surface) 95%,transparent)}
+  .auth-card::before {content:"";position:absolute;right:16px;top:-18px;width:64px;height:64px;background:url(/studio/bot-0.webp) center/contain no-repeat;transform:rotate(9deg)}
+  .auth-page h1 {font-size:1.8rem;max-width:85%}
+  .auth-card input {font-size:16px}
+  .auth-card .panel button {gap:5px;flex-wrap:wrap}
+}

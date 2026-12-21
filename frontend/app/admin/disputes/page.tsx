@@ -43,6 +43,7 @@ function AdminDisputes() {
   return (
     <div className="space-y-6">
       <PageHeader
+        art="scales"
         title="Disputes"
         description="Rejected results the arbitrator escalated, or that are still being decided. Open one to rule on it."
         actions={

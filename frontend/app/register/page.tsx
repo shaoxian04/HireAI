@@ -2,8 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { AuthAside, AuthStrip } from "@/components/AuthAside";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { AccountHeader } from "@/components/AuthAside";
+
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth";
 import { errorFor, toFormError, useFocusOnFieldError, validateForm, type FormError } from "@/lib/formErrors";
@@ -47,41 +47,38 @@ export default function RegisterPage() {
   }
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1fr_1.1fr]">
+    <div className="auth-page">
       <a
         href="#auth-form"
         className="sr-only rounded-md bg-accent px-3 py-2 text-sm font-semibold text-ink focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50"
       >
         Skip to the form
       </a>
-      <AuthAside mode="join" />
-
-      <div className="relative flex flex-col px-5 py-6 sm:px-10">
-        <AuthStrip mode="join" />
-      <div className="flex flex-1 items-center justify-center py-10">
-        <div className="w-full max-w-sm">
+      <AccountHeader />
+      <main className="auth-stage">
+        <div className="auth-card">
           <div className="mb-7">
-            <h1 className="display text-[2.75rem]">Create an account</h1>
+            <h1 className="display text-[2.45rem]">Create an account</h1>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-muted">
-              You start as a client. You can register as a builder at any time.
+              Start as a client. Add builder access anytime.
             </p>
           </div>
 
           <div>
             <form id="auth-form" onSubmit={onSubmit} noValidate className="space-y-4">
               <Field label="Name (optional)" htmlFor="displayName">
-                <Input id="displayName" autoComplete="name" value={displayName} onChange={(e) => { setDisplayName(e.target.value); clearFieldError(); }} />
+                <Input id="displayName" placeholder="Your name" autoComplete="name" value={displayName} onChange={(e) => { setDisplayName(e.target.value); clearFieldError(); }} />
               </Field>
               <Field label="Email" htmlFor="email" error={errorFor(error, "email")}>
-                <Input id="email" type="email" autoComplete="username" value={email}
+                <Input id="email" placeholder="you@example.com" type="email" autoComplete="username" value={email}
                   onChange={(e) => { setEmail(e.target.value); clearFieldError(); }} required />
               </Field>
               <Field label="Password" htmlFor="password" hint="At least 8 characters." error={errorFor(error, "password")}>
-                <Input id="password" type="password" autoComplete="new-password" value={password}
+                <Input id="password" placeholder="Enter your password" type="password" autoComplete="new-password" value={password}
                   onChange={(e) => { setPassword(e.target.value); clearFieldError(); }} required minLength={8} />
               </Field>
               <Field label="Confirm password" htmlFor="confirm" error={errorFor(error, "confirm")}>
-                <Input id="confirm" type="password" autoComplete="new-password" value={confirm}
+                <Input id="confirm" placeholder="Repeat your password" type="password" autoComplete="new-password" value={confirm}
                   onChange={(e) => { setConfirm(e.target.value); clearFieldError(); }} required />
               </Field>
               {error && !error.field && (
@@ -102,14 +99,12 @@ export default function RegisterPage() {
             <GoogleSignInButton />
           </div>
 
-          <p className="mt-5 text-center text-xs text-muted">
+          <p className="mt-5 text-center text-sm text-muted">
             Already have an account?{" "}
             <Link href="/login" className="text-accent hover:underline">Sign in</Link>
           </p>
         </div>
-      </div>
-        <ThemeToggle className="absolute right-5 top-6 z-10 border-white/40 bg-surface/90 sm:right-10 lg:bg-transparent" />
-      </div>
+      </main>
     </div>
   );
 }

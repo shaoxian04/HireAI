@@ -1,0 +1,241 @@
+/* The static layout is also the reduced-motion, short-screen and no-script tour. */
+.landing #pipeline {
+  scroll-margin-top:0;
+  margin-block:clamp(64px,7vw,110px);
+}
+.journey-stage {
+  --distance:0;
+  --camera:0;
+  max-width:1260px;
+  width:86%;
+  margin:auto;
+}
+.journey-top h2,.journey-top a {display:flex;align-items:center;gap:8px}
+.journey-top svg:first-child {color:var(--color-orange)}
+.journey-top a,.journey-map,.journey-clouds,.journey-atmosphere {display:none}
+.journey-scenes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4%;margin-top:32px}
+.journey-scenes li {display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:20px;}
+.journey-copy>span {font-size:.78rem;font-weight:680;letter-spacing:.1em}
+.journey-copy h3 {margin:10px 0;font-size:1.6rem;line-height:1.12;letter-spacing:-.05em;font-weight:710}
+.journey-copy em {font-style:normal;color:var(--color-orange)}
+.journey-copy p {line-height:1.55;color:var(--color-muted)}
+.journey-island {max-width:235px;margin:auto}
+@media(max-width:760px) {
+  .journey-scenes {grid-template-columns:1fr;gap:36px}
+  .journey-scenes li {flex-direction:row;align-items:center;}
+  .journey-window {width:32%;flex-shrink:0}
+}
+@media(max-width:500px) {
+  .journey-scenes li {flex-direction:column-reverse;align-items:start;gap:10px}
+  .journey-window {width:52%;align-self:center}
+}
+@media (prefers-reduced-motion:no-preference) and (min-height:600px) and (min-width:761px),
+       (prefers-reduced-motion:no-preference) and (min-height:625px) and (min-width:320px) and (max-width:760px) {
+  :root[data-motion] .journey {
+    --stage-height:min(100svh,1050px);
+    height:calc(var(--stage-height) + 148svh);
+    view-timeline:--islands block;
+  }
+  :root[data-motion] .journey-stage {
+    --frame:min(86vw,1260px);
+    --sky-start:#9fd2ff;
+    --sky-mid:#b6aaff;
+    --sky-end:#ffb87b;
+    --haze:#f7fbff;
+    --muted:#314863;
+    --ink:#101d30;
+    position:sticky;
+    top:0;
+    width:100%;
+    max-width:none;
+    height:var(--stage-height);
+    display:grid;
+    grid-template-rows:11% 67% 22%;
+    isolation:isolate;
+    overflow:clip;
+    color:var(--ink);
+    background:var(--sky-start);
+  }
+  @supports (animation-timeline: view()) {
+    :root[data-motion] .journey-stage {
+      animation:open-sky linear both;
+      animation-timeline:--islands;
+      animation-range:entry 0% exit 100%;
+    }
+    :root[data-motion] .journey-clouds {
+      animation:cloud-depth linear both;
+      animation-timeline:--islands;
+      animation-range:entry 0% exit 100%;
+    }
+  }
+  :root[data-motion][data-theme=dark] .journey-stage {
+    --sky-start:#122f55;
+    --sky-mid:#393067;
+    --sky-end:#813e56;
+    --haze:#131c30;
+    --muted:#dce6f5;
+    --ink:#fff;
+  }
+  :root[data-motion] .journey-atmosphere {
+    display:block;
+    position:absolute;
+    inset:0;
+    background:linear-gradient(115deg,var(--sky-start) 10%,var(--sky-mid) 48%,var(--sky-end) 90%);
+    width:380%;
+    transform:translate3d(calc(-73.68% * var(--distance)),0,0);
+    z-index:-4;
+  }
+  :root[data-motion] .journey-stage::before {
+    content:"";
+    position:absolute;inset:0;z-index:-3;
+    background:linear-gradient(175deg,transparent 3%,var(--haze) 95%),
+      radial-gradient(ellipse at 25% 38%,var(--haze),transparent 66%);
+  }
+  :root[data-motion] .journey-clouds {
+    display:block;pointer-events:none;position:absolute;inset:0;z-index:-2;
+    background:linear-gradient(to top,var(--haze),transparent 13%);
+  }
+  .journey-clouds::before,.journey-clouds::after {
+    content:"";position:absolute;
+    inset:auto -20% -15% -20%;height:71%;
+    background:url(/journey/clouds.webp) center bottom / 100% 100% no-repeat;
+    transform:translate3d(calc(8% - 16% * var(--distance)),0,0);
+    opacity:.58;
+    mask-image:linear-gradient(to bottom,#000 20%,transparent 98%);
+  }
+  .journey-clouds::after {
+    inset:auto -25% -19% -25%;height:56%;
+    transform:translate3d(calc(16% - 32% * var(--distance)),0,0) scaleX(-1);
+    opacity:.64;
+  }
+  [data-theme=dark] .journey-clouds {opacity:.34}
+  .journey-stars {position:absolute;inset:0 -15%;z-index:-3;}
+  [data-theme=dark] .journey-stars {
+    background-image:radial-gradient(1.8px 1.8px at 37% 25%,#fff,transparent),
+      radial-gradient(2px 2px at 20% 80%,#d8d6ff,transparent),radial-gradient(2px 2px at 70% 18%,#ffeabc,transparent);
+    background-size:164px 179px,213px 221px,251px 205px;
+    opacity:.66;
+    mask-image:linear-gradient(to bottom,black,transparent 78%);
+    transform:translate3d(calc(-10% * var(--distance)),0,0);
+  }
+  :root[data-motion] .journey-top {
+    width:var(--frame);margin:auto;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  :root[data-motion] .journey-top h2 {font-size:1.03rem;letter-spacing:-.02em}
+  :root[data-motion] .journey-top a {display:flex;font-size:.89rem;font-weight:580}
+  .journey-top a:hover {text-decoration:underline;text-underline-offset:4px}
+  :root[data-motion] .journey-scenes {position:relative;display:block;margin:0}
+  :root[data-motion] .journey-scenes li {display:block;position:absolute;inset:0;pointer-events:none}
+  :root[data-motion] .journey-copy {
+    position:absolute;left:calc((100% - var(--frame)) / 2);top:50%;
+    width:calc(var(--frame) * .46);
+    transform:translateY(-50%);
+    z-index:2;
+  }
+  :root[data-motion] [data-current=false] .journey-copy {
+    clip-path:inset(50%); width:1px;height:1px;overflow:hidden;
+  }
+  :root[data-motion] [data-current=true] .journey-copy {pointer-events:auto}
+  :root[data-motion] [data-current=true] .journey-copy>* {
+    animation:journey-type .38s var(--glide) backwards;
+  }
+  :root[data-motion] .journey-copy>span {
+    display:inline-block;border-radius:99px;padding:7px 15px;
+    background:color-mix(in srgb,var(--haze) 67%,transparent);
+    border:1px solid #ffffff57;
+  }
+  :root[data-motion] .journey-copy h3 {
+    font-size:min(6.3vw,10svh,96px);line-height:.99;letter-spacing:-.072em;
+    text-wrap:balance; margin:22px 0;
+  }
+  :root[data-motion] .journey-copy p {
+    max-width:26em;
+    font-size:clamp(1rem,1.44vw,1.28rem);
+    letter-spacing:-.014em;
+    color:var(--muted);
+    text-wrap:pretty;
+  }
+  :root[data-motion] .journey-window {
+    position:absolute;
+    inset:-12% 0 -13% 43%;
+    width:auto;
+    display:grid;align-items:center;
+    mask-image:linear-gradient(90deg,transparent,black 22%);
+  }
+  :root[data-motion] .journey-island {
+    --away:calc(var(--scene) - var(--camera));
+    --depth:max(var(--away),calc(-1 * var(--away)));
+    position:absolute;
+    left:calc(7vw + var(--frame) * .25);
+    width:min(46vw,64svh,670px);
+    max-width:none;
+    transform:translate3d(calc(-50% + var(--away) * 121%),calc(var(--depth) * 10% + (var(--scene) - var(--distance) * 2) * 7%),0)
+      scale(calc(1 - var(--depth) * .26));
+    opacity:clamp(0,calc(1.55 - var(--depth) * 1.65),1);
+  }
+  .journey-island img {width:100%;height:auto}
+  .journey-burst {
+    position:absolute;top:13%;left:67%;
+    width:8px;height:8px;
+    border-radius:50%;
+    opacity:0;
+    box-shadow:0 -34px #ff7216, 29px -25px #fff, 40px 0 #ffc228, 28px 26px #fff,
+      0 34px #ffa832, -29px 25px #fff, -40px 0 #ff8439, -29px -25px #ffe457;
+  }
+  [data-current=true] .journey-burst {animation:delivery-sparks .64s .24s ease-out both}
+  @keyframes delivery-sparks {
+    0% {opacity:0; transform:scale(.4)}
+    50% {opacity:1}
+    100% {opacity:0;transform:rotate(18deg) scale(2.3)}
+  }
+  :root[data-motion] .journey-map {
+    display:block;
+    position:relative;
+    align-self:center;
+    width:min(var(--frame),125svh);margin-inline:auto;
+    transform:translateY(-15%);
+  }
+  .journey-map>svg {width:100%;overflow:visible}
+  .journey-progress {stroke-dashoffset:calc(1 - var(--distance))}
+  .journey-plane {filter:drop-shadow(0 5px 4px #142f5538)}
+  .journey-map nav {position:absolute;inset:83% 0 auto;display:flex;justify-content:space-between;}
+  .journey-map button {
+    width:18%;min-height:44px;
+    font-size:clamp(.88rem,1.25vw,1.05rem);font-weight:600;
+    letter-spacing:-.02em;color:var(--muted);
+  }
+  .journey-map button[aria-current],.journey-map button:hover {color:var(--ink);font-weight:800;text-decoration:underline;text-underline-offset:6px;text-decoration-color:var(--color-orange);text-decoration-thickness:2px}
+}
+/* Entry and exit share one timeline. Keep the entire pinned portion unobstructed. */
+@keyframes open-sky {
+  0%,100% {clip-path:inset(0 4% round 44px)}
+  25%,75% {clip-path:inset(0 round 0px)}
+}
+@keyframes cloud-depth {
+  from {translate:0 15%}
+  28%,72% {translate:0 0}
+  to {translate:0 -18%}
+}
+@keyframes journey-type {from{opacity:0;translate:0 14px}}
+@media (prefers-reduced-motion:no-preference) and (min-height:625px) and (min-width:320px) and (max-width:760px) {
+  :root[data-motion] .journey-stage {--frame:90vw;grid-template-rows:9% 75% 16%}
+  :root[data-motion] .journey-top h2 {font-size:.94rem}
+  :root[data-motion] .journey-copy {
+    text-align:center;left:5%;width:90%;top:0;transform:none;
+  }
+  :root[data-motion] .journey-copy>span {padding:4px 11px;font-size:.68rem}
+  :root[data-motion] .journey-copy h3 {font-size:clamp(1.85rem,8.9vw,3.15rem);margin:13px 0;line-height:1.06}
+  :root[data-motion] .journey-copy p {margin:auto;max-width:26em;font-size:clamp(.92rem,3.9vw,1.1rem);line-height:1.45;text-wrap:balance}
+  :root[data-motion] .journey-window {inset:min(205px,41%) 0 0;mask-image:none}
+  .journey-clouds::before,.journey-clouds::after {height:40%;bottom:-5%;background-size:auto 100%;}
+  .journey-clouds::after {background-position:15% bottom}
+  .journey-clouds::before {background-position:85% bottom}
+  .journey-map>svg>path {stroke-width:4}
+  :root[data-motion] .journey-island {width:min(82vw,calc(75svh - 212px));left:50%}
+  :root[data-motion] .journey-map {width:100%;transform:translateY(-36%)}
+  .journey-map nav {left:3%;right:3%}
+  .journey-burst {width:4px;height:4px}
+  .journey-map button {width:22%;font-size:.85rem}
+  .journey-map>svg {width:90%;margin:auto}
+}

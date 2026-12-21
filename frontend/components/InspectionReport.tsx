@@ -159,7 +159,7 @@ export function InspectionReport({
   return (
     <section aria-labelledby="inspection-h" className="docket overflow-hidden">
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pb-3 pt-5">
-        <div>
+        <div className="min-w-48 flex-1">
           <h2 id="inspection-h" className="eyebrow">
             Inspection report
           </h2>

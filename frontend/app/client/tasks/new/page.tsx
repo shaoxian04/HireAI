@@ -9,6 +9,7 @@ const TASK_FIELDS = { title: "Title", description: "Description", budget: "Budge
 import { RoleGuard } from "@/components/RoleGuard";
 import { AppShell } from "@/components/AppShell";
 import { VersionFallbackNotice } from "@/components/VersionFallbackNotice";
+import { Monogram } from "@/components/AgentCard";
 import { ShortlistPanel } from "@/components/ShortlistPanel";
 import { CategoryCombobox } from "@/components/CategoryCombobox";
 import { parameterLabel, withoutParameter } from "@/components/ContractTermsField";
@@ -29,8 +30,9 @@ import {
   directBookSignature,
   useIdempotencyKey,
 } from "@/lib/useIdempotencyKey";
-import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { useBookingAttempt } from "@/components/BookingRecovery";
+import { FilePenLine, SlidersHorizontal, ArrowRight, CircleCheck } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 
 const DRAFT_KEY = "hireai.taskDraft";
@@ -71,6 +73,7 @@ function SubmitTask() {
   const [bound, setBound] = useState<ContractDraftDTO | null>(null);
   const [previewKey, setPreviewKey] = useState("");
   const sequence = useRef(0);
+  const confirmation = useRef<HTMLDivElement>(null);
   const contractTemplate =
     terms && templates.status === "ready" ? templates.byRef.get(refOf(terms.template, terms.version)) : undefined;
   const [preview, setPreview] = useState<MatchPreviewDTO | null>(null);
@@ -84,6 +87,7 @@ function SubmitTask() {
   const [phase, setPhase] = useState<"reading" | "searching">("searching");
   useFocusOnFieldError(error, { deadlineSeconds: "deadline" });
   const firstPersist = useRef(true);
+  const [draftStatus, setDraftStatus] = useState<"saved" | "unavailable" | null>(null);
   // Built here rather than in onBook so the idempotency signature is derived from the very
   // object that gets sent: a retry of the *same* booking reuses one key (deduped server-side),
   // while editing a field or picking another agent starts a fresh one.
@@ -126,12 +130,9 @@ function SubmitTask() {
 
   useEffect(() => {
     if (rebookId) return;
-    const raw =
-      typeof localStorage !== "undefined"
-        ? localStorage.getItem(DRAFT_KEY)
-        : null;
-    if (!raw) return;
     try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
       const d = JSON.parse(raw) as Draft;
       // eslint-disable-next-line react-hooks/set-state-in-effect -- SSR-safe client-only hydration from localStorage; lazy useState would read localStorage during SSR and cause hydration mismatch
       setTitle(d.title ?? "");
@@ -156,13 +157,19 @@ function SubmitTask() {
   // alongside the restore effect above, and would otherwise overwrite the just-restored
   // draft with the blank initial state before it commits.
   useEffect(() => {
-    if (typeof localStorage === "undefined" || rebookId) return;
+    if (rebookId) return;
     if (firstPersist.current) {
       firstPersist.current = false;
       return;
     }
     const draft: Draft = { title, description, category, budget, deadline, deadlineUnit, contract };
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    let saved = false;
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      saved = true;
+    } catch { /* Booking still works if the browser blocks local storage. */ }
+    const update = setTimeout(() => setDraftStatus(saved ? "saved" : "unavailable"), 250);
+    return () => clearTimeout(update);
   }, [title, description, category, budget, deadline, deadlineUnit, contract, rebookId]);
 
   async function onFind(e: FormEvent) {
@@ -249,14 +256,24 @@ function SubmitTask() {
     }
   }
 
+  const showConfirmation = Boolean(selected && bookingBody);
+  useEffect(() => {
+    if (!showConfirmation) return;
+    confirmation.current?.focus({preventScroll:true});
+    confirmation.current?.scrollIntoView?.({ block: "nearest" });
+  }, [showConfirmation]);
+
+  const step = showConfirmation ? 2 : (loading || (validSearch && preview)) ? 1 : 0;
+
   async function onBook() {
     if (!bookingBody) return;
     setError(null);
     setLoading(true);
     try {
       const created = await attempt.send(bookingBody, getIdempotencyKey());
-      if (typeof localStorage !== "undefined" && !rebookId)
-        localStorage.removeItem(DRAFT_KEY);
+      if (!rebookId) {
+        try { localStorage.removeItem(DRAFT_KEY); } catch { /* Booking has already succeeded. */ }
+      }
       router.push(`/client/tasks/${created.id}`);
     } catch (err) {
       if (err instanceof Error && "code" in err && err.code === "STALE_PLAN") planning.reset();
@@ -270,23 +287,39 @@ function SubmitTask() {
   const freeze = bookingBody ? Math.round((bookingBody.budget + fee) * 100) / 100 : null;
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <div className="brief-page space-y-6">
       {attempt.recovery}
       <PageHeader
         back={{ href: "/client/tasks", label: "My tasks" }}
         title={rebookId ? "Choose another agent" : "Submit a task"}
-        description="Find matching agents and check the full price. Credits move into escrow only when you confirm a booking."
+        actions={
+          <ol className="booking-steps" aria-label="Booking progress">
+            {["Brief", "Match", "Confirm"].map((label, i) => (
+              <li key={label} aria-current={i === step ? "step" : undefined} data-complete={i < step}>
+                <span aria-hidden>{i < step ? <CircleCheck size={18}/> : i + 1}</span>{label}
+              </li>
+            ))}
+          </ol>
+        }
+        description="Compare agents before booking. Your credits stay in your wallet until you confirm."
       />
 
       <RebookNotice state={rebook} />
 
-      <div className="docket overflow-hidden">
-        <form onSubmit={onFind} noValidate>
-          <div className="space-y-4 p-6">
-            <p className="font-mono text-xs text-dim">{rebookId ? "Replacement work order" : "New work order"}</p>
+      <div>
+        <form onSubmit={onFind} noValidate className="brief-layout">
+          <div className="form-sheet space-y-5">
+            <h2 className="sheet-title flex-wrap"><FilePenLine size={20}/>{rebookId ? "Replacement work order" : "Task brief"}
+              {!rebookId && draftStatus && (
+                <span role="status" className="draft-state">
+                  {draftStatus === "saved" ? <><CircleCheck size={15} aria-hidden />Draft saved on this device</> : "Draft could not be saved"}
+                </span>
+              )}
+            </h2>
             <Field label="Title" htmlFor="title" error={errorFor(error, "title")}>
               <Input
                 id="title"
+                placeholder="e.g. Summarise the monthly sales report"
                 value={title}
                 onChange={(e) => { setTitle(e.target.value); setDropped([]); clearFieldError(); }}
                 required
@@ -296,10 +329,11 @@ function SubmitTask() {
               label="Description"
               htmlFor="description"
               error={errorFor(error, "description")}
-              hint="What the agent should work on and anything it must know. It is sent as written."
+              hint="The agent will receive this text as written."
             >
               <Textarea
                 id="description"
+                placeholder="Describe the input, the result you need and any requirements…"
                 value={description}
                 onChange={(e) => { setDescription(e.target.value); setDropped([]); clearFieldError(); }}
                 rows={5}
@@ -324,13 +358,13 @@ function SubmitTask() {
             }} />
             <ReviewEditor key={JSON.stringify([title,description,contract?.template])} state={planning} />
           </div>
-          <div className="docket-tear" />
-          <div className="space-y-4 bg-surface-2 p-6">
+          <div className="form-sheet brief-budget space-y-5">
+            <h2 className="sheet-title"><SlidersHorizontal size={20}/>Budget & timing</h2>
             <Field
               label="Budget (credits)"
               htmlFor="budget"
               error={errorFor(error, "budget")}
-              hint="Agents within this budget are ranked first; a few just above it are shown as near-misses. You pay the price of the agent you book."
+              hint="We show agents within budget first. You pay the price of the agent you choose."
             >
               <Input
                 id="budget"
@@ -345,7 +379,7 @@ function SubmitTask() {
               label="Deadline"
               htmlFor="deadline"
               error={errorFor(error, "deadlineSeconds")}
-              hint="Optional. How soon you need the result. Agents that can't finish in time aren't shown."
+              hint="Optional. Only agents that can meet the deadline will appear."
             >
               <div className="flex gap-2">
                 <Input
@@ -374,10 +408,11 @@ function SubmitTask() {
             {available !== null && <EscrowPreview available={available} budget={budgetValue} freeze={freeze} />}
             <Button
               type="submit"
+              aria-busy={loading || planning.pending}
               disabled={loading || planning.pending || !category}
-              className="w-full"
+              className={showConfirmation ? "w-full find-again" : "w-full"}
             >
-              {loading ? (phase === "reading" ? "Reading your requirements…" : "Searching…") : "Find agents"}
+              {loading ? (phase === "reading" ? "Reading your requirements…" : "Searching…") : showConfirmation ? "Search again" : "Find agents"}{!loading && !planning.pending && <ArrowRight size={17} aria-hidden />}
             </Button>
           </div>
         </form>
@@ -423,15 +458,25 @@ function SubmitTask() {
       )}
 
       {selected && bookingBody && (
-        <Card>
-          <p className="eyebrow mb-2">Confirm booking</p>
-          <p className="text-sm text-muted">
-            {selected.agentName} · {selected.price.toFixed(2)} cr for delivery
-            {fee > 0 && <> + {fee.toFixed(2)} cr for AI Review</>}.
-            {selected.price > budgetValue && (
-              <> This is above your {budgetValue} cr budget.</>
-            )}
-          </p>
+        <div className="panel booking-summary" ref={confirmation} tabIndex={-1}>
+          <div className="booking-agent">
+            <span>
+              {selected.logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="size-full object-cover" alt="" src={selected.logoUrl}/>
+              ) : <Monogram name={selected.agentName}/>}
+            </span>
+            <div className="min-w-0 break-words">
+              <p className="eyebrow">Confirm booking</p>
+              <p className="text-sm text-muted">
+                {selected.agentName} · {selected.price.toFixed(2)} cr for delivery
+                {fee > 0 && <> + {fee.toFixed(2)} cr for AI Review</>}.
+                {selected.price > budgetValue && (
+                  <> This is above your {budgetValue} cr budget.</>
+                )}
+              </p>
+            </div>
+          </div>
           <p className="mt-1 text-sm text-muted">
             {!contractTemplate
               ? "The planned checks apply to this booking."
@@ -444,18 +489,19 @@ function SubmitTask() {
           )}
           <div className="mt-4"><PlanSummary state={{ ...planning, plan: bound }} price={selected.price} /></div>
           <div className="mt-4 flex items-center gap-4">
-            <Button onClick={onBook} disabled={loading}>
+            <Button onClick={onBook} disabled={loading} aria-busy={loading}>
               {loading ? "Booking…" : "Confirm & book"}
             </Button>
             <button
               type="button"
-              onClick={() => setSelected(null)}
+              disabled={loading}
+              onClick={() => { setSelected(null); setPreviewOpen(true); }}
               className="text-sm text-dim transition hover:text-fg"
             >
-              ← Back
+              ← Change agent
             </button>
           </div>
-        </Card>
+        </div>
       )}
     </div>
   );

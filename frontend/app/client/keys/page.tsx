@@ -83,6 +83,7 @@ function ClientKeys() {
   return (
     <div className="space-y-10">
       <PageHeader
+        art="lock"
         title="API keys"
         description="Submit and track tasks from your own code. A key is shown only once, so store it somewhere safe."
         actions={<Button onClick={() => setCreateOpen(true)}>Create key</Button>}

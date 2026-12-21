@@ -34,6 +34,25 @@ function setTheme(theme: Theme) {
   }
 }
 
+/** Reveal the next palette outwards from the switch, regardless of where it is mounted. */
+function revealTheme(theme: Theme, button: HTMLButtonElement) {
+  if (!document.startViewTransition || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
+    setTheme(theme);
+    return;
+  }
+  const bounds = button.getBoundingClientRect();
+  const x = bounds.left + bounds.width / 2;
+  const y = bounds.top + bounds.height / 2;
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  const transition = document.startViewTransition(() => setTheme(theme));
+  transition.ready.then(() => {
+    document.documentElement.animate(
+      { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+      { pseudoElement:"::view-transition-new(root)", duration:520, easing:"cubic-bezier(.25,.7,.23,1)" },
+    );
+  }).catch(() => { /* A second toggle or a navigation can skip the visual transition. */ });
+}
+
 /** Sun/moon switch. Shows the theme you'd switch TO, and says so to screen readers. */
 export function ThemeToggle({ className = "" }: { className?: string }) {
   // null on the server and during hydration, so the markup matches before the real theme is known.
@@ -43,10 +62,10 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
   return (
     <button
       type="button"
-      onClick={() => setTheme(next)}
+      onClick={(event) => revealTheme(next, event.currentTarget)}
       aria-label={`Switch to ${next} theme`}
       title={`Switch to ${next} theme`}
-      className={`grid size-9 place-items-center rounded-md border border-line text-muted transition hover:border-accent/50 hover:text-fg ${className}`}
+      className={`grid size-9 place-items-center rounded-full border border-line text-muted transition hover:border-accent/50 hover:text-fg ${className}`}
     >
       <svg viewBox="0 0 20 20" className="theme-icon size-[1.1rem]" aria-hidden>
         {theme === "dark" ? (

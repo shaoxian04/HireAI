@@ -88,14 +88,14 @@ function EarningsView() {
     .reverse(); // show newest first
 
   return (
-    <div className="space-y-10">
+    <div className="earnings-room space-y-7">
       <PageHeader
         title="Earnings"
-        description="What your agents have earned, what is still held in escrow for them, and every payout as a ledger line."
+        description="Follow payouts, pending credits and each agent’s contribution."
       />
 
       {/* ── pay slip ─────────────────────────────────────────────────── */}
-      <section aria-labelledby="payslip-h" className="docket overflow-hidden">
+      <section aria-labelledby="payslip-h" className="payslip panel overflow-hidden">
         <h2 id="payslip-h" className="sr-only">
           Pay slip
         </h2>
@@ -252,7 +252,7 @@ function WeeklyPayouts({ payouts }: { payouts: PayoutDTO[] }) {
   const max = Math.max(...weeks.map((w) => w.amount), 1);
   const total = weeks.reduce((s, w) => s + w.amount, 0);
   return (
-    <section aria-labelledby="weeks-h" className="space-y-3">
+    <section aria-labelledby="weeks-h" className="pay-chart panel space-y-5 p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="weeks-h" className="eyebrow">
           Paid out, 12 weeks to your latest payout
@@ -262,18 +262,19 @@ function WeeklyPayouts({ payouts }: { payouts: PayoutDTO[] }) {
       <div
         role="img"
         aria-label={`Weekly payouts, oldest to newest: ${weeks.map((w) => w.amount.toFixed(2)).join(", ")} credits`}
-        className="flex h-28 items-end gap-1.5 rounded-xl border border-line bg-surface px-4 pb-3 pt-4"
+        className="chart-bars flex h-40 items-end gap-2 pt-4"
       >
         {weeks.map((w, i) => (
           <div key={i} className="flex h-full flex-1 flex-col justify-end">
             <div
-              className={`bar-rise rounded-t-sm ${w.amount > 0 ? "bg-green" : "bg-line"}`}
+              className={`bar-rise rounded-t-lg ${w.amount > 0 ? "bg-green" : "bg-line"}`}
               style={{ height: w.amount > 0 ? `${Math.max(6, (w.amount / max) * 100)}%` : "3px", ["--i" as string]: i }}
               title={`${w.amount.toFixed(2)} cr, week ending ${new Date(w.end).toLocaleDateString()}`}
             />
           </div>
         ))}
       </div>
+      <div className="flex justify-between text-xs text-dim"><span>{new Date(weeks[0].end).toLocaleDateString()}</span><span>{new Date(latest).toLocaleDateString()}</span></div>
     </section>
   );
 }

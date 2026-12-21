@@ -147,7 +147,7 @@ function AdminDisputeDetail() {
   const escalatedNoRuling = detail.actionable && detail.rulings.length === 0;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="case-room space-y-6">
       <Link
         href="/admin/disputes"
         className="inline-block text-sm font-medium text-muted transition hover:text-accent"
@@ -155,6 +155,7 @@ function AdminDisputeDetail() {
         ← Disputes
       </Link>
 
+      <div className="case-columns">
       <Card className="space-y-5">
         <header className="flex items-start justify-between gap-4">
           <div>
@@ -312,15 +313,16 @@ function AdminDisputeDetail() {
           )}
         </section>
 
+      </Card>
+      <Card className="ruling-card">
         {detail.actionable ? (
           <section
             aria-label="Issue ruling"
-            className="space-y-4 border-t border-line pt-5"
+            className="space-y-4"
           >
             <p className="eyebrow">Backstop ruling</p>
             <p className="text-sm text-muted">
-              No money has settled yet. Your ruling settles escrow once,
-              deterministically, from the category:
+              Choose an outcome to settle the credits held in escrow. This decision is final.
             </p>
             {costWaivedNote && <p className="text-sm text-muted">{costWaivedNote}</p>}
             {error && (
@@ -388,6 +390,7 @@ function AdminDisputeDetail() {
           </div>
         )}
       </Card>
+      </div>
     </div>
   );
 }

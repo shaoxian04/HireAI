@@ -1,5 +1,6 @@
 "use client";
 
+import { Scale } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { AppShell } from "@/components/AppShell";
@@ -28,9 +29,9 @@ function Tile({
   className?: string;
 }) {
   return (
-    <div className={`bg-surface px-5 py-4 ${className}`}>
-      <p className="text-xs text-dim">{label}</p>
-      <p className={`display tabular mt-1 text-[2.4rem] ${tone}`}>{value}</p>
+    <div className={`metric-tile panel min-w-0 p-4 ${className}`}>
+      <p className="text-sm font-medium text-muted">{label}</p>
+      <p className={`display tabular mt-3 text-[clamp(1.5rem,2.1vw,2rem)] ${tone}`}>{value}</p>
     </div>
   );
 }
@@ -84,18 +85,19 @@ function AdminOverview() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="admin-room space-y-7">
       <PageHeader
+        art="shield"
         title="Admin overview"
-        description="Disputes that need a decision, and where the platform's money and work stand."
+        description="Review disputes, track credits and monitor activity across HireAI."
         actions={
-          <ButtonLink href="/admin/disputes">Review disputes</ButtonLink>
+          <ButtonLink href="/admin/disputes"><Scale size={18} aria-hidden />Review disputes</ButtonLink>
         }
       />
 
       <section className="space-y-3">
         <h2 className="eyebrow">Disputes</h2>
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <Tile
             label="Need attention"
             value={overview.disputesOpen + overview.disputesEscalated}
@@ -109,7 +111,7 @@ function AdminOverview() {
 
       <section className="space-y-3">
         <h2 className="eyebrow">Platform</h2>
-        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3 lg:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
           <Tile label="Tasks" value={overview.tasksTotal} />
           <Tile label="Users" value={overview.usersTotal} />
           <Tile label="Agents" value={overview.agentsTotal} />

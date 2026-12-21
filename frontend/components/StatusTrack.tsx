@@ -4,7 +4,7 @@ import { STAGES, taskStage } from "@/lib/taskStage";
 
 /**
  * Compact instrument that plots a task's position along the SUBMIT→SETTLE money path.
- * Filled (cobalt) = passed, pulsing = current, amber = waiting, red = failed, dim = pending.
+ * Filled = passed, pulsing = current, amber = waiting, red = failed, dim = pending.
  */
 export function StatusTrack({
   status,
@@ -53,6 +53,7 @@ export function StatusTrack({
               className={`flex flex-col items-center gap-2 ${labels ? "w-16" : ""}`}
             >
               <span
+                data-stage={kind === "done" || i < index ? "complete" : i === index ? "current" : "waiting"}
                 className={`relative ${labels ? "size-3 ring-4 ring-surface" : "size-2"} rounded-full ${d.cls} ${d.live ? `dot-live ${d.text}` : ""}`}
               />
               {labels && (

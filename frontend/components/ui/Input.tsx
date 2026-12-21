@@ -6,7 +6,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     return (
       <input
         ref={ref}
-        className={`block h-10 w-full rounded-md border border-line-bright bg-surface px-3 text-sm text-fg transition placeholder:text-dim focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50 ${className}`}
+        className={`block h-11 w-full rounded-xl border border-line-bright bg-surface px-3 text-sm text-fg transition placeholder:text-dim focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50 ${className}`}
         {...props}
       />
     );
@@ -20,7 +20,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
       <textarea
         ref={ref}
         rows={rows}
-        className={`block w-full rounded-md border border-line-bright bg-surface px-3 py-2 text-sm leading-relaxed text-fg transition placeholder:text-dim focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50 ${className}`}
+        className={`block w-full rounded-xl border border-line-bright bg-surface px-3 py-2 text-sm leading-relaxed text-fg transition placeholder:text-dim focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:opacity-50 ${className}`}
         {...props}
       />
     );
