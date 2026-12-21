@@ -23,7 +23,7 @@ export function Reveal({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    if (typeof IntersectionObserver === "undefined") {
+    if (typeof IntersectionObserver === "undefined" || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
       el.dataset.shown = "";
       return;
     }
@@ -36,7 +36,7 @@ export function Reveal({
           }
         }
       },
-      { rootMargin: "0px 0px -8% 0px", threshold: 0.15 },
+      { rootMargin: "0px 0px 30px 0px", threshold: 0.01 },
     );
     io.observe(el);
     return () => io.disconnect();

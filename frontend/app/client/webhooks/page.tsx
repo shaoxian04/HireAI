@@ -201,6 +201,7 @@ function ClientWebhooks() {
         later; you would then get a new signing secret.
       </ConfirmDialog>
       <PageHeader
+        art="send"
         title="Webhooks"
         description="Get task updates pushed to your own endpoint instead of polling. Register a callback URL per API key, then verify each delivery with its signing secret."
       />

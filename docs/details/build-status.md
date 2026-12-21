@@ -103,7 +103,6 @@ What exists and what doesn't, per area. **Known gaps below is the single home fo
 
 - `TaskFailurePanel` links to `/marketplace`, which doesn't exist.
 - `app/client/agents/[id]/page.tsx` still shows "Demo ratings" copy.
-- `app/client/page.tsx` says "verified" agents, but nothing verifies them.
 - `arbitration/tests/test_health.py` reads the real `.env`, so with keys set locally it starts a live consumer and hangs. CI has no keys.
 - Receipts (#108) have no Builder web view (Builders read them through the API, signed in as a Builder) and no MCP tool.
 - Receipts are issued after settlement, so for up to `hireai.receipts.issue-interval` a settled Item nobody has looked at has none yet (a read issues it at once).

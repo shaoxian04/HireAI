@@ -45,6 +45,20 @@ describe("client tasks console", () => {
     expect(await screen.findByText("Executing")).toBeInTheDocument();
   });
 
+  it("combines a title search with status and clears both together", async () => {
+    const user = userEvent.setup();
+    renderClientTasks();
+    const search = await screen.findByRole("searchbox", {name: "Search tasks"});
+    await user.type(search, "q2");
+    await user.selectOptions(screen.getByLabelText("Filter tasks"), "active");
+    expect(screen.getByText("Summarise Q2 report")).toBeVisible();
+    await user.selectOptions(screen.getByLabelText("Filter tasks"), "closed");
+    expect(screen.queryByText("Summarise Q2 report")).toBeNull();
+    await user.click(screen.getByRole("button", {name:"Clear filters"}));
+    expect(screen.getByText("Summarise Q2 report")).toBeVisible();
+    expect(search).toHaveValue("");
+  });
+
   it("shows a link to submit a new task", async () => {
     renderClientTasks();
     await screen.findByRole("heading", { name: /my tasks/i });
@@ -72,6 +86,15 @@ describe("client tasks console", () => {
     await userEvent.click(screen.getByRole("button", { name: /add/i }));
     await waitFor(() => expect(capturedBody).not.toBeNull());
     expect(capturedBody!.amount).toBe(75);
+  });
+
+  it("displays fractional credits and confirms the balance returned after top-up", async () => {
+    server.use(http.post("*/api/wallet/topup", () => ok({ availableBalance: 1000.25, escrowBalance: 0 })));
+    renderClientTasks();
+    await screen.findByText("950");
+    await userEvent.click(screen.getByRole("button", { name: "Add credits" }));
+    expect(await screen.findByText("Credits added. 1000.25 cr available.")).toBeVisible();
+    expect(screen.getAllByText("1000.25")).toHaveLength(2);
   });
 
   it("shows a validation error instead of submitting 0 when top-up is cleared and left empty", async () => {

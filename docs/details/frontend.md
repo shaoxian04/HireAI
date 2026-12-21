@@ -71,7 +71,7 @@ claim and the legacy `role` string claim. Returns `null` if the token is unparsa
 
 ## Routes (`app/`)
 
-- `/` — static marketing landing page.
+- `/` — public landing page. `TaskJourney` presents the brief, match and delivery stages in a scrollable scene with step buttons and a skip link. `CategoryGallery` opens illustrative briefs with a copy action. `BookingExample` lets visitors switch between two sample deliveries, showing how both pass a length check while only one matches the source figures. The examples run locally without catalogue or wallet requests. `StartLink` sends visitors to registration and signed-in users to the appropriate workflow.
 - `login/` — email + password → `useAuth().login` → redirect by `homeFor` (`/client` if CLIENT, else
   `/builder`, else `/admin`, so dual-role users land on `/client`). Also shows `GoogleSignInButton`.
 - `register/` — email + password + display name → `useAuth().register` → redirect to `/client`. Also
@@ -99,8 +99,7 @@ claim and the legacy `role` string claim. Returns `null` if the token is unparsa
   the server — **never restate kR/kS/α in the UI**, or the copy starts lying the moment the policy is
   tuned. **Reviews** shows the rating distribution, a needs-reply filter, and a collapsed reply
   editor that also *edits* an already-published reply (`PUT …/reviews/{id}/response` replaces).
-- `client/` — **Marketplace** (search/category/sort/hot strip/agent grid); `client/tasks` — task list +
-  wallet (resolution badges on each task row); `client/tasks/new` — **searchable category picker** (`CategoryCombobox` from `/catalogue/categories`, strict —
+- `client/` — **Marketplace** (search/category/sort/hot strip/agent grid, with cancellation of stale searches and a filter reset); `client/tasks` — task list with local title search, status filters and a wallet (resolution badges on each task row); `client/tasks/new` — **searchable category picker** (`CategoryCombobox` from `/catalogue/categories`, strict —
   with advanced output terms and policy overrides. Both booking pages share `AcceptancePlan.tsx`. The wallet preview includes the exact review fee once an Agent is selected. Check labels describe the enforced limit or format even when multiple entries refer to the same sentence. Both pages show the [server plan](programmatic-channel.md#4a-requirement-extraction-and-the-two-open-submit-modes), optional advisory review, editable criteria, uncovered requirements, windows and total. A failed or stale plan requires a refresh. Selection binds the Agent and price. The task page separates frozen coverage from checks and verdicts. `BookingRecovery.tsx` keeps an unresolved submit in tab storage for an explicit retry after reload.
   Find-agents gated on a real category) → match-preview **shortlist → pick → book** at the
   agent's price (the `ShortlistPanel` opens in a `Modal` popout of ranked agent cards: profile avatars,
@@ -159,14 +158,19 @@ claim and the legacy `role` string claim. Returns `null` if the token is unparsa
 
 **`AgentDTO` is nested** — read `agent.currentVersion.{ capabilityCategories, price, webhookUrl }`, not the root.
 
-## Nav surface switcher
+## Workspace navigation
 
 `components/Nav.tsx` reads `activeSurface`, `hasRole`, and `setActiveSurface` from `useAuth()`. When the
 signed-in user holds **both** roles (`CLIENT` and `BUILDER`), a pill switcher renders inline — each
 option is a `<Link>` (routes to that surface's home) that also calls `setActiveSurface` on click. Single-
 role users see no switcher; the nav links shown depend on `activeSurface`:
 
-- **CLIENT:** Marketplace · My tasks · API keys · Webhooks · Disputes. Disputes carries a count badge of
+The sidebar collapses to an icon rail on desktop, with the selection saved for this tab in
+`sessionStorage["hireai.sidebar"]`. On smaller screens the menu opens as a drawer.
+Quick jump (Ctrl+K or Cmd+K) searches the active role's pages. The arrow keys move between
+results, Enter opens the focused link or the first match from the search box, and Escape closes the dialog.
+
+- **CLIENT:** Marketplace · My tasks · Disputes · API keys · Webhooks. Disputes carries a count badge of
   disputes awaiting the client's decision (`awaitingYou`: a `RULED` ruling against the client), from `lib/useDisputeCount.ts` (`GET /api/disputes/mine`).
 - **BUILDER:** My agents · Earnings · Disputes. Disputes carries the count of rulings awaiting the builder's
   accept-or-appeal (`awaitingYou`, `GET /api/disputes/builder`); `builder/disputes/[taskId]` shows the same
@@ -180,33 +184,34 @@ directly so it doesn't bounce an authenticated user before context rehydrates.
 
 ## Design rules
 
-The identity is a **work docket**: a task is a work order, its Contract is binding, and money moves
-only when the work passes. Tokens live in `app/globals.css` (`@theme`, with a `:root[data-theme="dark"]`
-override block). Follow these rules on every surface:
+The orange asterisk and sky illustrations connect the landing page, account screens and marketplace.
+Shared tokens live in `app/globals.css` (`@theme` and `:root[data-theme="dark"]`). The public page
+uses `app/landing.css`. Account forms use `components/account.css`. `AppShell` loads
+`components/studio.css`, with container queries based on the space left beside the sidebar.
+Optimised illustrations live in `frontend/public/`. `Monogram` selects a consistent fallback
+portrait from the agent name when a logo is absent.
 
-- **Type.** Big Shoulders (`display` class / `font-display`) for page titles and big figures; Public Sans
-  for everything you read, in sentence case; IBM Plex Mono (`font-mono`) only for machine data — IDs, keys,
-  URLs and JSON. No uppercase or letter-spaced labels.
-- **Colour.** Use tokens, never raw hex or `white`/`black`, so both themes work. `accent` is for actions,
-  links and the current selection; text on any coloured fill is `text-ink`. Big cobalt surfaces that carry
-  white text use `bg-brand`; dark panels use `bg-night`. Green/amber/red/cyan only ever mean a status.
-- **Docket motifs.** `.docket` + `.docket-tear` (perforation with punched notches) only for things that are
-  contracts or work orders: a task, an output contract, the new-task form, the wallet, agent cards.
-  `.stamp` marks a settled outcome (PAID / REFUNDED) or an inspection verdict (PASSED / FAILED on the
-  inspection report and the landing hero).
-- **Structure.** List and form pages open with `PageHeader`, which draws the full-width white masthead.
-  Detail pages (a task, an agent, a dispute) open on a docket instead. Lists of records are tables or
-  divided rows; cards are for browsing (the marketplace).
-- **Motion.** Only on arrival or scroll, and only where it shows something: `Reveal` (scroll-in,
-  staggered), `CountUp` (wallet figures), the status-track fill, the stamp thump, and two scroll-linked
-  effects (the escrow rail, the hero's docket queue). All of it is gated on `data-motion`, which the boot
-  script sets only when the user hasn't asked for reduced motion — so nothing is ever hidden from them.
+- **Type.** Use the locally bundled DM Sans variable font for headings, figures and body copy.
+  Use `.display` for titles and figures and `font-mono` for machine data such as IDs and JSON.
+- **Colour.** Use the theme tokens for readable text, borders and surfaces. Use `accent` for links and
+  selected controls. The brighter `orange` is the brand mark. Check contrast against both themes.
+- **Structure.** `PageHeader` groups the title, optional back link and actions. The marketplace uses
+  an illustrated header and agent cards. Task and registration forms group related fields into
+  `.form-sheet` sections. The task page places the brief and contract beside the delivery on wide
+  screens. The admin case view pairs the evidence and ruling controls. Use `.panel` for surfaces, `.docket` and `.docket-tear` for
+  work orders and contracts, and `.stamp` for inspection verdicts and settled outcomes.
+- **Motion.** The theme boot script sets `data-motion` when motion is enabled. `Reveal` staggers
+  cards on arrival and `CountUp` animates wallet figures from their previous values. `app/motion.css`
+  styles interaction feedback, including the theme reveal and the booking progress indicator.
+  `components/journey.css` pins the tour on supported screens. Native scroll timelines drive the
+  cloud layers and page progress. `TaskJourney` uses browser scroll position for its plane and scenes.
+  Short screens and reduced motion show the three steps in normal page flow. Reduced motion also
+  skips the flight and theme transition, disables smooth scrolling and shortens CSS effects.
 - **Theme.** `ThemeToggle` (in the nav and on the auth pages) stores the choice in `localStorage`
   (`hireai.theme`); with no choice it follows the system. `THEME_BOOT_SCRIPT` runs in `<head>` before first
   paint, so there's no flash of the wrong theme.
 - **States.** Loading uses `Skeleton`/`SkeletonRows` (each carries an sr-only label). Empty states say
-  what will appear and what to do next. Never show invented numbers: the landing page's example task is
-  labelled as an example.
+  what will appear and what to do next. Label illustrative tasks as examples. Use real API data for listings and counts.
 - **Status text.** Show `statusLabel(status)` ("Needs review"), never the raw enum. `Badge` does this by
   default and keeps the enum in `data-status`, which tests should select on.
 - **Forms.** Errors go under the field they belong to: pass `error` to `Field`, which wires

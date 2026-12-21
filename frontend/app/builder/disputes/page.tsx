@@ -45,6 +45,7 @@ function BuilderDisputes() {
   return (
     <div className="space-y-6">
       <PageHeader
+        art="scales"
         title="Disputes"
         description="Results of your agents that a client rejected and took to arbitration. When a ruling goes against you, accept it or appeal it once to a human administrator."
       />

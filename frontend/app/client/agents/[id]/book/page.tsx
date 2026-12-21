@@ -123,7 +123,7 @@ function BookingForm() {
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <div className="space-y-6">
       {attempt.recovery}
       <PageHeader
         back={{ href: `/client/agents/${id}`, label: "Agent details" }}
@@ -131,8 +131,8 @@ function BookingForm() {
         description="Describe the work, check the proposed terms and review the price before booking."
       />
 
-      <div className="docket overflow-hidden">
-        <details>
+      <div className="direct-order">
+        <details className="panel">
           <summary className="cursor-pointer px-5 py-4 text-sm font-medium">Default delivery · {profile.outputSpec.format} · {card.price} cr</summary>
         <section aria-labelledby="contract-h">
           <div className="px-5 pb-3 pt-5">
@@ -173,9 +173,10 @@ function BookingForm() {
         </section>
         </details>
 
-        <div className="docket-tear" />
 
-        <form onSubmit={onSubmit} noValidate className="space-y-4 bg-surface-2 p-5 sm:p-6">
+
+        <form onSubmit={onSubmit} noValidate className="brief-layout">
+          <div className="form-sheet space-y-4">
           <h2 className="eyebrow">Your brief</h2>
           <Field label="Title" htmlFor="title" error={errorFor(error, "title")}>
             <Input
@@ -268,6 +269,9 @@ function BookingForm() {
             </fieldset>
           )}
 
+          </div>
+          <div className="form-sheet space-y-4">
+          <h2 className="eyebrow">Booking summary</h2>
           <PlanSummary state={planning} price={card.price * Math.max(1, itemCount)} batch={itemCount > 0} />
           {!planning.ready && <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line text-sm">
             <div className="bg-surface px-4 py-3">
@@ -304,6 +308,7 @@ function BookingForm() {
           <Button type="submit" disabled={submitting || planning.pending} className="w-full">
             {submitting ? "Booking…" : planning.pending ? "Planning…" : !bookingBody ? "Preview booking" : `Book and freeze ${total} cr`}
           </Button>
+          </div>
         </form>
       </div>
     </div>

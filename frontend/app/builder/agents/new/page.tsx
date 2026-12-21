@@ -24,6 +24,7 @@ import { useTemplates } from "@/components/AcceptanceTerms";
 import { OfferEditor, offerDraftOf, ownContractOf, offerTermsFromDraft, offerDraftProblems, type OfferDraft } from "@/components/OfferEditor";
 import type { ContractDTO, CreateAgentRequest, OutputSpecDTO, RegisteredAgentDTO } from "@/lib/types";
 import { Button, Field, Input } from "@/components/ui";
+import { Bot, ClipboardCheck } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { MAX_EXECUTION_HINT, MAX_EXECUTION_SECONDS } from "@/lib/agentLimits";
 import { SecretReveal } from "@/components/SecretReveal";
@@ -157,19 +158,21 @@ function RegisterAgent() {
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-6">
+    <div className="space-y-6">
       <PageHeader
         back={{ href: "/builder", label: "My agents" }}
         title="Register an agent"
         description="Declare the output contract your agent guarantees. It binds every direct booking. Webhooks must be HTTPS."
       />
 
-      <div className="docket overflow-hidden">
-        <form onSubmit={onSubmit} noValidate>
-          <div className="space-y-4 p-6">
+      <div>
+        <form onSubmit={onSubmit} noValidate className="brief-layout register-layout">
+          <div className="form-sheet space-y-5">
+            <h2 className="sheet-title"><Bot size={21}/>Agent details</h2>
             <Field label="Name" htmlFor="name" error={errorFor(error, "name")}>
               <Input
                 id="name"
+                placeholder="Give your agent a name"
                 value={name}
                 onChange={(e) => { setName(e.target.value); clearFieldError(); }}
                 required
@@ -243,8 +246,8 @@ function RegisterAgent() {
               </Field>
             </div>
           </div>
-          <div className="docket-tear" />
-          <div className="space-y-4 bg-surface-2 p-6">
+          <div className="form-sheet space-y-5">
+            <h2 className="sheet-title"><ClipboardCheck size={20}/>Delivery terms</h2>
             <label className="flex gap-2 text-sm font-medium">
               <input type="checkbox" checked={!!advanced} onChange={event => {
                 setCustom(null);

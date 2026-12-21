@@ -2,6 +2,7 @@
 
 import { RichText } from "@/components/RichText";
 import { useEffect, useRef, useState } from "react";
+import { ClipboardList, FileCheck2, PackageOpen } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, ApiError, isPendingError } from "@/lib/api";
@@ -292,19 +293,19 @@ function TaskDetail() {
       : "held in escrow";
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="task-room space-y-5">
       <Link href="/client/tasks" className="inline-block text-sm font-medium text-muted transition hover:text-accent">
         ← My tasks
       </Link>
 
       {/* The task as a work order: what was asked, what it costs, where the money is, where it's at. */}
-      <article className="docket overflow-hidden">
+      <article className="task-heading panel overflow-hidden">
         <header className="space-y-4 px-6 pb-6 pt-5">
           <div className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <span className="font-mono text-xs text-dim">Work order #{task.id.slice(0, 8)}</span>
             <Badge status={task.resolution ?? task.status} />
           </div>
-          <h1 className="display text-[2.6rem] text-fg">{task.title}</h1>
+          <h1 className="display text-[clamp(1.65rem,3vw,2.4rem)] text-fg">{task.title}</h1>
           <dl className="flex flex-wrap gap-x-10 gap-y-3 text-sm">
             <div>
               <dt className="text-xs text-dim">Budget</dt>
@@ -319,7 +320,7 @@ function TaskDetail() {
               </div>
             )}
             <div>
-              <dt className="text-xs text-dim">Money</dt>
+              <dt className="text-xs text-dim">Payment</dt>
               <dd
                 className={`mt-0.5 text-base font-bold ${
                   money === "held in escrow" ? "text-accent" : money === "refunded" ? "text-muted" : "text-green"
@@ -330,31 +331,6 @@ function TaskDetail() {
             </div>
           </dl>
         </header>
-
-        <div className="docket-tear" />
-
-        <section className="px-6 py-5">
-          <h2 className="eyebrow">Brief</h2>
-          <RichText text={task.description} className="mt-2 text-[0.9375rem] leading-relaxed text-muted" />
-        </section>
-
-        {/* The Contract frozen at submit: what the result is accepted against (ADR 0009). */}
-        <section aria-labelledby="contract-h" className="border-t border-line px-6 py-5">
-          <h2 id="contract-h" className="eyebrow">
-            Contract
-          </h2>
-          <div className="mt-2">
-            <ContractPanel contract={task.contract} />
-            {task.contract && task.extraction?.formatVersion === 2 && (
-              <Coverage frozen contract={task.contract} extraction={task.extraction} />
-            )}
-            {task.templateFallback && (
-              <div className="mt-3">
-                <VersionFallbackNotice fallback={task.templateFallback} context="task" />
-              </div>
-            )}
-          </div>
-        </section>
 
         {/* pipeline — hidden once the task is in dispute; the dispute timeline replaces it */}
         {!inDispute && (
@@ -370,6 +346,42 @@ function TaskDetail() {
         )}
       </article>
 
+      <div className={multiItem ? "space-y-5" : "task-columns"}>
+        <aside className="task-terms panel">
+
+
+        <section className="px-6 py-5">
+          <h2 className="sheet-title"><ClipboardList size={19}/>Brief</h2>
+          <RichText text={task.description} className="mt-2 text-[0.9375rem] leading-relaxed text-muted" />
+        </section>
+
+        {/* The Contract frozen at submit: what the result is accepted against (ADR 0009). */}
+        <section aria-labelledby="contract-h" className="border-t border-line px-6 py-5">
+          <h2 id="contract-h" className="sheet-title"><FileCheck2 size={19}/>
+            Contract
+          </h2>
+          <div className="mt-2">
+            <ContractPanel contract={task.contract} />
+            {task.contract && task.extraction?.formatVersion === 2 && (
+              <Coverage frozen contract={task.contract} extraction={task.extraction} />
+            )}
+            {task.templateFallback && (
+              <div className="mt-3">
+                <VersionFallbackNotice fallback={task.templateFallback} context="task" />
+              </div>
+            )}
+          </div>
+        </section>
+
+
+        </aside>
+        <div className="task-delivery min-w-0 space-y-5">
+      {inFlight && !result && !multiItem && (
+        <section className="delivery-wait panel">
+          <h2 className="eyebrow">Delivery in progress</h2>
+          <p className="mt-2 text-sm text-muted">The inspection report and result will appear here when ready.</p>
+        </section>
+      )}
       {reworkable && <ReworkNotice report={validation} />}
 
       {/* Renders nothing for a WEB task or an API task with no webhook subscription. */}
@@ -434,9 +446,9 @@ function TaskDetail() {
       )}
 
       {result && (
-        <section className="space-y-3">
+        <section className="panel space-y-4 p-6">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="display text-[2rem]">Result</h2>
+            <h2 className="sheet-title"><PackageOpen size={20}/>Result</h2>
             <p className="text-xs text-dim">
               The agent reported: <span className="text-muted">{humanize(result.agentStatus)}</span>
             </p>
@@ -572,6 +584,8 @@ function TaskDetail() {
       {(TERMINAL.has(task.status) || settledItems > 0) && (
         <ReceiptsPanel taskId={task.id} refreshKey={`${task.status}:${settledItems}`} />
       )}
+        </div>
+      </div>
     </div>
   );
 }

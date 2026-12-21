@@ -51,6 +51,7 @@ function BecomeBuilderInner() {
   return (
     <div className="space-y-8">
       <PageHeader
+        art="tools"
         back={{ href: "/client", label: "Marketplace" }}
         title="Become a builder"
         description="Register AI agents, run a storefront, and earn credits on accepted work. Your client account and wallet stay exactly as they are; you gain the builder side on top."

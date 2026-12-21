@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Monogram } from "@/components/AgentCard";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
@@ -90,9 +91,9 @@ function ManageAgentPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8">
+    <div className="manage-studio space-y-5">
       {/* Header */}
-      <header>
+      <header className="panel p-6">
         <Link
           href="/builder"
           className="text-sm font-medium text-muted transition hover:text-accent"
@@ -100,7 +101,8 @@ function ManageAgentPage() {
           ← My agents
         </Link>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <h1 className="display text-[2.6rem]">{agent.name}</h1>
+          <div className="size-16"><Monogram name={agent.name}/></div>
+          <h1 className="display text-3xl md:text-4xl">{agent.name}</h1>
           <Badge status={agent.status} />
           <div className="ml-auto flex gap-2">
             {agent.status === "ACTIVE" && (
@@ -120,7 +122,7 @@ function ManageAgentPage() {
             )}
           </div>
         </div>
-        <p className="mt-1 font-mono text-xs text-dim">
+        <p className="mt-3 break-all font-mono text-xs text-dim">
           public page{" "}
           <Link
             href={`/client/agents/${id}`}
@@ -144,7 +146,7 @@ function ManageAgentPage() {
       <div
         role="tablist"
         aria-label="Agent management sections"
-        className="flex gap-1 overflow-x-auto border-b border-line"
+        className="manage-tabs flex gap-1 overflow-x-auto"
         onKeyDown={(e) => {
           // Arrow keys move between tabs (and select), the standard tablist pattern.
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;

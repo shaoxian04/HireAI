@@ -1,76 +1,51 @@
 @import "tailwindcss";
 
-/* ─────────────────────────────────────────────────────────────────────────
-   HireAI design system — "work docket".
-   HireAI is a clearing house: a task is a work order, its output spec is a
-   contract, and money moves only when the work passes inspection. The visual
-   language borrows from job tickets and inspection stamps: cool form-grey paper,
-   navy ink, a cobalt "official" colour for actions and selection, and stamp
-   colours (pass / hold / fail) that only ever mean a status.
-   Type: Big Shoulders Display (condensed, industrial) for headings and big
-   figures; Public Sans (a forms typeface) for everything you read; IBM Plex
-   Mono only for machine data (IDs, keys, URLs, JSON).
-   Tokens live in @theme so they're Tailwind utilities (bg-canvas, text-accent…)
-   and raw CSS vars (var(--color-accent)).
-   ───────────────────────────────────────────────────────────────────────── */
 @theme {
-  --font-sans: var(--font-public), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", monospace;
-  --font-display: var(--font-shoulders), "Arial Narrow", ui-sans-serif, sans-serif;
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
 
-  /* paper & surfaces */
-  --color-canvas: #eceff4; /* NOT named `base`: a colour named base hijacks the `text-base` font-size utility */
+  --color-canvas: #f6f8fb;
   --color-surface: #ffffff;
-  --color-surface-2: #f4f6f9;
-  --color-line: #d8dde6;
-  --color-line-bright: #b9c1cf;
-
-  /* ink */
-  --color-fg: #131a2e;
-  --color-muted: #475166;
-  --color-dim: #5a6377; /* 5.2:1 on canvas, 6.0:1 on white */
-
-  /* cobalt: the "official" colour — primary action, links, current selection */
-  --color-accent: #2541e0;
-  --color-accent-2: #1a31b8;
-  --color-ink: #ffffff; /* text on any coloured fill (accent, amber…) */
-  --color-brand: #2541e0; /* big cobalt surfaces that carry white text: hero, auth panel, price header */
-  --color-night: #131a2e; /* dark panels that carry white text in both themes */
-
-  /* stamps: only ever a status */
-  --color-green: #0b7a50;
-  --color-cyan: #0a6f8a;
-  --color-amber: #9a5800;
-  --color-red: #bf2f1c;
-  --color-violet: #6a43d1;
+  --color-surface-2: #f0f4f8;
+  --color-line: #e0e5ec;
+  --color-line-bright: #c8d0da;
+  --color-fg: #101822;
+  --color-muted: #465566;
+  --color-dim: #5c6878;
+  --color-orange: #ff6117;
+  --color-accent: #bd400a;
+  --color-accent-2: #a13605;
+  --color-ink: #ffffff;
+  --color-brand: #193958;
+  --color-night: #0c1725;
+  --color-green: #08744d;
+  --color-cyan: #096e8b;
+  --color-amber: #935308;
+  --color-red: #be2c33;
+  --color-violet: #6b45c5;
 }
 
-/*
- * Dark theme: "night shift" — the same docket, on navy paper. Every pair below is
- * ≥5.2:1 (dim on surface-2 is the lowest). The accent brightens so it reads as text on
- * navy; coloured fills then take dark ink. Big brand surfaces keep a saturated cobalt
- * with white text. Set by <html data-theme>, chosen in the nav's theme switch.
- */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --color-canvas: #0d1322;
-  --color-surface: #151d31;
-  --color-surface-2: #1b243b;
-  --color-line: #28324c;
-  --color-line-bright: #3a4665;
-  --color-fg: #e8ecf5;
-  --color-muted: #aab3c8;
-  --color-dim: #8d97ad;
-  --color-accent: #8a9cff;
-  --color-accent-2: #a3b1ff;
-  --color-ink: #0b1230;
-  --color-brand: #2b45d6;
-  --color-night: #070b16;
-  --color-green: #4cc38a;
-  --color-cyan: #4fc3dc;
-  --color-amber: #f0b44c;
-  --color-red: #ff7a66;
-  --color-violet: #b39dff;
+  --color-canvas: #0c121b;
+  --color-surface: #151e2a;
+  --color-surface-2: #202b39;
+  --color-line: #2b3949;
+  --color-line-bright: #425367;
+  --color-fg: #f5f7fb;
+  --color-muted: #b9c4d1;
+  --color-dim: #98a9bd;
+  --color-accent: #ff925d;
+  --color-accent-2: #ffad7d;
+  --color-ink: #121923;
+  --color-brand: #23476c;
+  --color-night: #060a11;
+  --color-green: #53d99e;
+  --color-cyan: #64cce9;
+  --color-amber: #ffc065;
+  --color-red: #ff858a;
+  --color-violet: #c0acff;
 }
 
 /* ── base ─────────────────────────────────────────────────────────────── */
@@ -131,46 +106,38 @@ select[aria-invalid="true"]:focus {
   color: var(--color-fg);
 }
 
-/* Display heading: condensed, tight, heavy. */
 .display {
   font-family: var(--font-display);
-  font-weight: 800;
-  letter-spacing: -0.005em;
-  line-height: 0.95;
+  font-weight: 720;
+  letter-spacing: -0.05em;
+  line-height: 1.09;
+  overflow-wrap: anywhere;
 }
 
-/*
- * Page masthead: a white band behind each page's title that runs edge to edge.
- * Full-bleed via a spread box-shadow clipped to the band's height, so it never
- * widens the page or causes a horizontal scroll.
- */
-.page-masthead::before,
-.page-masthead::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  z-index: -1;
-  clip-path: inset(0 -100vmax);
-}
-.page-masthead::before {
-  top: -2.5rem;
-  bottom: 0;
-  background: var(--color-surface);
-  box-shadow: 0 0 0 100vmax var(--color-surface);
-}
-.page-masthead::after {
-  bottom: 0;
-  height: 1px;
-  background: var(--color-line);
-  box-shadow: 0 0 0 100vmax var(--color-line);
+button:enabled { cursor: pointer; }
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+  color: var(--color-fg);
+  font-size: 1.72rem;
+  font-weight: 820;
+  line-height: 1;
+  letter-spacing: -0.065em;
 }
 
+.wordmark svg { width: 1.2em; height: 1.2em; }
+@media (max-width: 480px) {
+  .wordmark { font-size: 1.38rem; gap: 0.24rem; }
+}
+
+.panel, .docket { box-shadow: 0 4px 16px -8px rgb(15 40 70 / 0.1); }
 .panel {
   position: relative;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 0.5rem;
+  border-radius: 1.1rem;
 }
 .panel-hover {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -182,18 +149,18 @@ select[aria-invalid="true"]:focus {
 
 /*
  * Docket: a work-order ticket. Used only for things that ARE contracts or
- * settlements (an agent's output contract, a task's brief, the landing ticket):
+ * settlements (an agent's output contract, a task's brief, the wallet):
  * a perforated tear line and punched notches on both edges.
  */
 .docket {
   position: relative;
   background: var(--color-surface);
   border: 1px solid var(--color-line);
-  border-radius: 0.75rem;
+  border-radius: 1.15rem;
 }
 .docket-tear {
   position: relative;
-  border-top: 2px dashed var(--color-line);
+  border-top: 1px dashed var(--color-line);
 }
 .docket-tear::before,
 .docket-tear::after {
@@ -294,35 +261,15 @@ select[aria-invalid="true"]:focus {
 /* scroll reveal: rise into place once, staggered by --i */
 :root[data-motion] .reveal {
   opacity: 0;
-  transform: translateY(18px);
+  transform: translateY(12px);
   transition:
-    opacity 0.55s ease,
-    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
-  transition-delay: calc(min(var(--i, 0), 8) * 80ms);
+    opacity 0.3s ease,
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: calc(min(var(--i, 0), 4) * 55ms);
 }
-:root[data-motion] .reveal[data-shown] {
+:root[data-motion] .reveal:is([data-shown],:focus-within) {
   opacity: 1;
   transform: none;
-}
-/* a tick inside a revealed block lands with the same pop as the hero's contract */
-:root[data-motion] .reveal .reveal-tick {
-  transform: scale(0.3);
-  opacity: 0;
-  transition:
-    transform 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.4),
-    opacity 0.2s ease;
-  transition-delay: calc(min(var(--i, 0), 8) * 80ms + 250ms);
-}
-:root[data-motion] .reveal[data-shown] .reveal-tick {
-  transform: none;
-  opacity: 1;
-}
-
-/* console pages settle in on arrival. Fill "backwards", not "both": a transform animation that
-   stays applied after it ends turns <main> into the containing block for position:fixed children
-   (the phone booking bar would stick to the bottom of the page instead of the screen). */
-:root[data-motion] .page-in {
-  animation: page-in 0.4s ease-out backwards;
 }
 @keyframes page-in {
   from {
@@ -354,28 +301,6 @@ select[aria-invalid="true"]:focus {
   }
 }
 
-/* scroll-linked: the escrow rail draws across the six steps as they scroll past,
-   and the queued dockets behind the hero drift apart. Browsers without scroll-driven
-   animations show the finished state. */
-@supports (animation-timeline: view()) {
-  :root[data-motion] .scroll-draw {
-    transform-origin: left center;
-    animation: track-fill linear both;
-    animation-timeline: view();
-    animation-range: entry 30% cover 55%;
-  }
-  :root[data-motion] .scroll-drift {
-    animation: drift linear both;
-    animation-timeline: scroll(root);
-    animation-range: 0 60vh;
-  }
-}
-@keyframes drift {
-  to {
-    translate: 1.4rem 1.6rem;
-  }
-}
-
 /* theme switch: the icon turns as it swaps */
 .theme-icon {
   transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -384,26 +309,10 @@ button:hover > .theme-icon {
   transform: rotate(-20deg);
 }
 
-/* ── the one orchestrated moment: the landing docket gets inspected ────── */
-.inspect-check {
-  opacity: 0;
-  transform: scale(0.4);
-  animation: check-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.3) forwards;
-}
+/* Settlement stamps */
 .inspect-stamp {
   opacity: 0;
   animation: stamp-down 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15) forwards;
-}
-.inspect-fade {
-  opacity: 0;
-  animation: fade-in 0.4s ease forwards;
-}
-
-@keyframes check-in {
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
 }
 @keyframes stamp-down {
   0% {
@@ -427,11 +336,6 @@ button:hover > .theme-icon {
   from {
     opacity: 0;
     transform: translateY(-6px);
-  }
-}
-@keyframes fade-in {
-  to {
-    opacity: 1;
   }
 }
 @keyframes shimmer {
@@ -458,6 +362,8 @@ button:hover > .theme-icon {
   *,
   *::before,
   *::after {
+    transition-duration: 0.001ms !important;
+    transition-delay: 0ms !important;
     animation-duration: 0.001ms !important;
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;

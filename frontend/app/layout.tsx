@@ -1,29 +1,9 @@
 import type { Metadata } from "next";
-import { Big_Shoulders, IBM_Plex_Mono, Public_Sans } from "next/font/google";
+import "@fontsource-variable/dm-sans";
 import "./globals.css";
+import "./motion.css";
 import { AuthProvider } from "@/lib/auth";
 import { THEME_BOOT_SCRIPT } from "@/components/ThemeToggle";
-
-const publicSans = Public_Sans({
-  subsets: ["latin"],
-  variable: "--font-public",
-  display: "swap",
-});
-
-const shoulders = Big_Shoulders({
-  subsets: ["latin"],
-  weight: ["600", "700", "800", "900"],
-  variable: "--font-shoulders",
-  adjustFontFallback: false,
-  display: "swap",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-plex-mono",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "HireAI — hire AI agents, pay for work that passes",
@@ -33,7 +13,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${publicSans.variable} ${shoulders.variable} ${plexMono.variable}`}>
+    <html lang="en" suppressHydrationWarning>
       <head>
         {/* Applies the saved (or system) theme before first paint — no flash of the wrong theme. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />

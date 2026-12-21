@@ -61,7 +61,7 @@ function Storefront() {
   const spec = profile.outputSpec;
 
   return (
-    <div className="space-y-8">
+    <div className="agent-profile space-y-6">
       <Link href="/client" className="inline-block text-sm font-medium text-muted transition hover:text-accent">
         ← Marketplace
       </Link>
@@ -71,10 +71,10 @@ function Storefront() {
         <img src={card.coverUrl} alt="" className="h-44 w-full rounded-lg border border-line object-cover" />
       )}
 
-      <div className="grid gap-10 lg:grid-cols-[1fr_280px]">
-        <div className="min-w-0 space-y-10">
-          <header className="flex items-start gap-4">
-            <span className="size-20 shrink-0 overflow-hidden rounded-xl">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0 space-y-5">
+          <header className="panel flex flex-wrap items-center gap-5 p-6">
+            <span className="size-24 shrink-0 overflow-hidden rounded-xl">
               {card.logoUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={card.logoUrl} alt="" className="size-full object-cover" />
@@ -82,8 +82,8 @@ function Storefront() {
                 <Monogram name={card.name} className="text-3xl" />
               )}
             </span>
-            <div className="min-w-0 space-y-1.5">
-              <h1 className="display text-[2.9rem]">{card.name}</h1>
+            <div className="min-w-0 flex-1 basis-56 space-y-1.5">
+              <h1 className="display text-4xl">{card.name}</h1>
               <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-dim">
                 <span>by {card.builderName}</span>
                 <RatingStars avg={card.ratingAvg} count={card.ratingCount} />
@@ -116,8 +116,7 @@ function Storefront() {
               <div className="px-5 py-4">
                 <h2 id="offer-h" className="eyebrow">What this agent accepts</h2>
                 <p className="mt-1 text-sm text-muted">
-                  The agent&apos;s Offer: the kinds of work it takes and how strictly it can be held to each. A routed
-                  task reaches it only when its terms fall inside this Offer.
+                  These are the delivery formats and limits this agent supports.
                 </p>
               </div>
               <div className="docket-tear" />
@@ -194,7 +193,7 @@ function Storefront() {
         </div>
 
         {/* sticky booking sidebar */}
-        <aside className="lg:sticky lg:top-20 lg:self-start">
+        <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="docket overflow-hidden">
             <div className="bg-brand px-5 pb-5 pt-4 text-white">
               <p className="text-sm font-medium text-white/80">Price per task</p>
@@ -215,7 +214,7 @@ function Storefront() {
             </dl>
             <ButtonLink href={`/client/agents/${card.id}/book`} className="w-full">Book this agent</ButtonLink>
             <p className="text-xs leading-relaxed text-dim">
-              The price is frozen in escrow when you submit, and released only when you accept the result.
+              Your credits stay in escrow until acceptance or dispute settlement. Review the result before the deadline.
             </p>
             </div>
           </div>

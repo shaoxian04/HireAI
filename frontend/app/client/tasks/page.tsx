@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { Plus, Wallet, Search, FileText, CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
 import { RoleGuard } from "@/components/RoleGuard";
@@ -23,10 +24,13 @@ const MONEY_TONE: Record<MoneyState["tone"], string> = {
 
 function ClientTasks() {
   const [wallet, setWallet] = useState<WalletDTO | null>(null);
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState("all");
   const [tasks, setTasks] = useState<TaskDTO[] | null>(null);
   const [topupAmount, setTopupAmount] = useState("50");
   const [topupError, setTopupError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [toppedUp, setToppedUp] = useState(false);
   const [toppingUp, setToppingUp] = useState(false);
 
   useEffect(() => {
@@ -41,6 +45,7 @@ function ClientTasks() {
     e.preventDefault();
     setError(null);
     setTopupError(null);
+    setToppedUp(false);
     const amount = topupAmount.trim() === "" ? NaN : Number(topupAmount);
     if (Number.isNaN(amount) || amount < 1) {
       setTopupError("Enter how many credits to add, 1 or more.");
@@ -55,6 +60,7 @@ function ClientTasks() {
         body: JSON.stringify(body),
       });
       setWallet(updated);
+      setToppedUp(true);
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Top-up failed");
     } finally {
@@ -62,16 +68,22 @@ function ClientTasks() {
     }
   }
 
+  const shown = (tasks ?? []).filter(task => {
+    const inReview = ["PENDING_REVIEW", "AWAITING_CLIENT_DECISION"].includes(task.status);
+    const finished = ["RESOLVED","FAILED","SPEC_VIOLATION","TIMED_OUT","CANCELLED"].includes(task.status);
+    const matches = view === "all" || (view === "review" && inReview) || (view === "closed" && finished) || (view === "active" && !finished && !inReview);
+    return matches && task.title.toLowerCase().includes(query.trim().toLowerCase());
+  });
   const total = wallet ? wallet.availableBalance + wallet.escrowBalance : 0;
   const availablePct = total > 0 ? (wallet!.availableBalance / total) * 100 : 0;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-7">
       <PageHeader
         title="My tasks"
-        description="Submitting a task freezes its budget in escrow until you accept the result or a dispute settles it."
+        description="Track deliveries, review results and manage your credits."
         actions={
-          <ButtonLink href="/client/tasks/new">Submit task</ButtonLink>
+          <ButtonLink href="/client/tasks/new"><Plus size={18} aria-hidden />Submit task</ButtonLink>
         }
       />
 
@@ -87,12 +99,12 @@ function ClientTasks() {
       {/* ── wallet ───────────────────────────────────────────────────── */}
       <section
         aria-labelledby="wallet-heading"
-        className="docket overflow-hidden"
+        className="wallet-summary"
       >
-        <div className="p-6 sm:p-7">
-          <div className="flex flex-wrap items-start justify-between gap-6">
-            <div className="space-y-4">
-              <h2 id="wallet-heading" className="eyebrow">
+        <div className="balance-card">
+          <div className="space-y-4">
+              <h2 id="wallet-heading" className="eyebrow flex items-center gap-2">
+                <Wallet size={20} aria-hidden />
                 Wallet
               </h2>
               {wallet === null ? (
@@ -103,10 +115,10 @@ function ClientTasks() {
                   <Skeleton className="h-8 w-20" />
                 </div>
               ) : (
-                <dl className="flex flex-wrap gap-x-12 gap-y-3">
+                <dl className="wallet-figures">
                   <div>
                     <dt className="text-xs text-dim">Available</dt>
-                    <dd className="display tabular mt-1 text-[3.25rem] text-fg">
+                    <dd className="display tabular mt-1 text-[clamp(1.85rem,3.6vw,2.8rem)] text-fg">
                       <CountUp value={wallet.availableBalance} />
                     </dd>
                   </div>
@@ -118,19 +130,18 @@ function ClientTasks() {
                       />
                       In escrow
                     </dt>
-                    <dd className="display tabular mt-1 text-[3.25rem] text-accent">
+                    <dd className="display tabular mt-1 text-[clamp(1.85rem,3.6vw,2.8rem)] text-accent">
                       <CountUp value={wallet.escrowBalance} />
                     </dd>
                   </div>
                   <div>
                     <dt className="text-xs text-dim">Total credits</dt>
-                    <dd className="display tabular mt-1 text-[3.25rem] text-dim">
+                    <dd className="display tabular mt-1 text-[clamp(1.85rem,3.6vw,2.8rem)] text-dim">
                       <CountUp value={total} />
                     </dd>
                   </div>
                 </dl>
               )}
-            </div>
           </div>
 
           {wallet !== null && total > 0 && (
@@ -147,11 +158,11 @@ function ClientTasks() {
             </div>
           )}
         </div>
-        <div className="docket-tear" />
+
         <form
           onSubmit={topup}
           noValidate
-          className="flex flex-wrap items-end gap-3 bg-surface-2 px-6 py-4 sm:px-7"
+          className="panel top-up"
         >
           <div className="space-y-1.5">
             <label
@@ -162,6 +173,7 @@ function ClientTasks() {
             </label>
             <Input
               id="topup"
+              readOnly={toppingUp}
               type="number"
               min={1}
               value={topupAmount}
@@ -169,15 +181,23 @@ function ClientTasks() {
               aria-describedby={topupError ? "topup-error" : undefined}
               onChange={(e) => {
                 setTopupAmount(e.target.value);
+                setToppedUp(false);
                 setTopupError(null);
               }}
               placeholder="50"
-              className="w-28 font-mono"
+              className="font-mono"
             />
           </div>
-          <Button type="submit" disabled={toppingUp}>
+          <Button type="submit" disabled={toppingUp} aria-busy={toppingUp}>
             {toppingUp ? "Adding…" : "Add credits"}
           </Button>
+          <div className="topup-receipt">
+          {toppedUp && wallet && (
+            <p className="saved-feedback" role="status">
+              <CircleCheck size={17} aria-hidden />Credits added. {wallet.availableBalance} cr available.
+            </p>
+          )}
+          </div>
           {topupError && (
             <p id="topup-error" role="alert" className="basis-full text-xs font-medium text-red">
               {topupError}
@@ -188,11 +208,24 @@ function ClientTasks() {
 
       {/* ── tasks ────────────────────────────────────────────────────── */}
       <section aria-labelledby="tasks-heading" className="space-y-3">
-        <h2 id="tasks-heading" className="eyebrow">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 aria-live="polite" id="tasks-heading" className="eyebrow">
           {tasks
-            ? `${tasks.length} ${tasks.length === 1 ? "task" : "tasks"}`
+            ? `${shown.length} ${shown.length === 1 ? "task" : "tasks"}`
             : "Tasks"}
         </h2>
+
+        {tasks && tasks.length > 0 && <div className="task-filters">
+          <div className="relative"><Search className="absolute top-3 left-3 text-dim" size={17}/>
+          <Input type="search" placeholder="Search tasks" aria-label="Search tasks" value={query} onChange={e=>setQuery(e.target.value)} className="!pl-10" /></div>
+          <select aria-label="Filter tasks" value={view} onChange={e=>setView(e.target.value)} className="border px-3">
+            <option value="all">All statuses</option>
+            <option value="active">In progress</option>
+            <option value="review">To review</option>
+            <option value="closed">Closed</option>
+          </select>
+        </div>}
+        </div>
 
         {tasks === null ? (
           <SkeletonRows label="Loading tasks…" rows={5} />
@@ -210,22 +243,28 @@ function ClientTasks() {
               Submit your first task
             </Link>
           </div>
+        ) : !shown.length ? (
+          <div className="panel p-8 text-center">
+            <p className="mb-3">No tasks match these filters.</p>
+            <Button variant="secondary" onClick={()=>{setQuery("");setView("all");}}>Clear filters</Button>
+          </div>
         ) : (
-          <ul className="overflow-hidden rounded-xl border border-line bg-surface">
-            {tasks.map((t) => (
+          <ul className="task-list overflow-hidden rounded-xl border border-line bg-surface">
+            {shown.map((t) => (
               <li key={t.id} className="border-b border-line last:border-b-0">
                 <Link
                   href={`/client/tasks/${t.id}`}
-                  className="group grid grid-cols-[1fr_auto] items-center gap-x-6 gap-y-2 px-5 py-[1.125rem] transition hover:bg-accent/[0.04] sm:grid-cols-[1fr_9rem_6.5rem_11rem]"
+                  className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-2 px-5 py-[1.125rem] transition hover:bg-accent/[0.04] md:grid-cols-[1fr_9rem_6.5rem_11rem]"
                 >
-                  <div className="min-w-0">
+                  <div className="task-subject min-w-0">
+                    <FileText size={18} aria-hidden />
                     <p className="line-clamp-2 font-semibold text-fg group-hover:text-accent sm:line-clamp-none sm:truncate">
                       {t.title}
                     </p>
                     <p className="mt-0.5 text-xs text-dim">
                       Submitted {new Date(t.createdAt).toLocaleDateString()}
                       {/* phones have no amount column, so the money line rides under the title */}
-                      <span className="sm:hidden">
+                      <span className="md:hidden">
                         {", "}
                         <span className={MONEY_TONE[moneyState(t).tone]}>
                           {t.budget} cr {moneyState(t).label}
@@ -238,11 +277,11 @@ function ClientTasks() {
                       {t.resolution ? statusLabel(t.resolution) : undefined}
                     </Badge>
                   </div>
-                  <p className="hidden text-right sm:block">
+                  <p className="hidden text-right md:block">
                     <span className="tabular block text-sm font-semibold text-fg">{t.budget} cr</span>
                     <span className={`block text-xs ${MONEY_TONE[moneyState(t).tone]}`}>{moneyState(t).label}</span>
                   </p>
-                  <div className="hidden sm:block">
+                  <div className="hidden md:block">
                     <StatusTrack status={t.status} />
                   </div>
                 </Link>

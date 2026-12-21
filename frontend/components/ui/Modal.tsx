@@ -29,7 +29,8 @@ export function Modal({ open, onClose, ariaLabel, children, size = "md" }: Modal
     restoreRef.current = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    dialogRef.current?.focus();
+    const dialog = dialogRef.current;
+    (dialog?.querySelector<HTMLElement>("[data-dialog-focus]") ?? dialog)?.focus();
 
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") {
@@ -43,7 +44,7 @@ export function Modal({ open, onClose, ariaLabel, children, size = "md" }: Modal
       if (!focusables || focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && document.activeElement === last) {
@@ -56,7 +57,7 @@ export function Modal({ open, onClose, ariaLabel, children, size = "md" }: Modal
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
-      restoreRef.current?.focus?.();
+      restoreRef.current?.focus?.({preventScroll:true});
     };
   }, [open]);
 
@@ -64,7 +65,7 @@ export function Modal({ open, onClose, ariaLabel, children, size = "md" }: Modal
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-night/55 p-4 backdrop-blur-sm sm:p-8"
+      className="dialog-shade fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-night/55 p-4 backdrop-blur-sm sm:p-8"
       onClick={() => onCloseRef.current()}
     >
       <div
@@ -74,7 +75,7 @@ export function Modal({ open, onClose, ariaLabel, children, size = "md" }: Modal
         aria-label={ariaLabel}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className={`panel my-6 w-full shadow-2xl outline-none ${size === "sm" ? "mt-[18vh] max-w-md" : "max-w-2xl"}`}
+        className={`panel my-auto w-full shadow-2xl outline-none ${size === "sm" ? "max-w-md" : "max-w-3xl"}`}
       >
         {children}
       </div>

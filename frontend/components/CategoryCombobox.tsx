@@ -11,7 +11,7 @@ interface Props {
 }
 
 const INPUT_CLS =
-  "block h-10 w-full rounded-md border border-line-bright bg-surface px-3 text-sm text-fg transition placeholder:text-dim focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20";
+  "block h-11 w-full rounded-xl border border-line-bright bg-surface px-3 text-sm text-fg transition placeholder:text-dim focus:border-accent/70 focus:outline-none focus:ring-2 focus:ring-accent/20";
 
 /**
  * Strict, searchable category picker. Options come from GET /catalogue/categories. `onChange` is
@@ -51,6 +51,18 @@ export function CategoryCombobox({ value, onChange, id }: Props) {
     return () => document.removeEventListener("mousedown", onDoc);
   }, []);
 
+  // Keep keyboard navigation inside the list without scrolling the page.
+  useEffect(() => {
+    if (!open) return;
+    const list = document.getElementById(listId);
+    const active = document.getElementById(`${listId}-${highlight}`);
+    if (!list || !active) return;
+    if (active.offsetTop < list.scrollTop) list.scrollTop = active.offsetTop;
+    else if (active.offsetTop + active.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = active.offsetTop + active.offsetHeight - list.clientHeight;
+    }
+  }, [open, highlight, listId, query]);
+
   if (failed) {
     return (
       <input
@@ -64,11 +76,12 @@ export function CategoryCombobox({ value, onChange, id }: Props) {
   }
 
   const filtered = categories.filter((c) =>
-    c.category.toLowerCase().includes(query.trim().toLowerCase()),
+    [c.category, c.label].some(label => label?.toLowerCase().includes(query.trim().toLowerCase())),
   );
 
   function commit(cat: string) {
     setQuery(cat);
+    setHighlight(0);
     onChange(cat);
     setOpen(false);
   }
@@ -84,12 +97,13 @@ export function CategoryCombobox({ value, onChange, id }: Props) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setOpen(true);
-      setHighlight((h) => Math.min(h + 1, filtered.length - 1));
+      setHighlight((h) => open ? Math.max(0, Math.min(h + 1, filtered.length - 1)) : 0);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      setOpen(true);
       setHighlight((h) => Math.max(h - 1, 0));
     } else if (e.key === "Enter") {
-      if (open && filtered[highlight]) {
+      if (open && !e.nativeEvent.isComposing && filtered[highlight]) {
         e.preventDefault();
         commit(filtered[highlight].category);
       }
@@ -104,7 +118,9 @@ export function CategoryCombobox({ value, onChange, id }: Props) {
         id={id}
         role="combobox"
         aria-expanded={open}
-        aria-controls={listId}
+        aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && filtered[highlight] ? `${listId}-${highlight}` : undefined}
+        onBlur={() => setOpen(false)}
         aria-autocomplete="list"
         className={INPUT_CLS}
         value={query}
@@ -128,6 +144,7 @@ export function CategoryCombobox({ value, onChange, id }: Props) {
               <li
                 key={c.category}
                 role="option"
+                id={`${listId}-${i}`}
                 aria-selected={i === highlight}
                 onMouseDown={(e) => { e.preventDefault(); commit(c.category); }}
                 onMouseEnter={() => setHighlight(i)}

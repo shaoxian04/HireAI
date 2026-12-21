@@ -10,7 +10,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-ink shadow-[inset_0_-2px_0_rgb(0_0_0/0.18)] hover:bg-accent-2 focus-visible:ring-accent",
+  primary: "bg-fg text-surface shadow-sm hover:bg-fg/85 focus-visible:ring-accent",
   secondary:
     "bg-surface text-fg border border-line-bright hover:border-fg/40 hover:bg-surface-2 focus-visible:ring-line-bright",
   ghost: "bg-transparent text-muted hover:text-fg hover:bg-surface-2 focus-visible:ring-line-bright",
@@ -19,12 +19,12 @@ const VARIANTS: Record<Variant, string> = {
 };
 
 const SIZES: Record<Size, string> = {
-  sm: "h-8 px-3 text-[0.8125rem]",
-  md: "h-10 px-4 text-sm",
+  sm: "min-h-9 px-3.5 py-1.5 text-[0.8125rem]",
+  md: "min-h-11 px-5 py-2 text-sm",
 };
 
 const BASE =
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
+  "ui-action inline-flex items-center justify-center gap-2 rounded-full text-center font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas";
 
 /** Button: sentence-case label, four variants, two sizes, focus ring, disabled state. */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -34,7 +34,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   return (
     <button
       ref={ref}
-      className={`${BASE} disabled:cursor-not-allowed disabled:border-transparent disabled:bg-line disabled:text-dim disabled:shadow-none ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
+      className={`${BASE} disabled:cursor-not-allowed disabled:border-transparent disabled:bg-line disabled:hover:bg-line disabled:text-dim disabled:shadow-none ${SIZES[size]} ${VARIANTS[variant]} ${className}`}
       {...props}
     />
   );

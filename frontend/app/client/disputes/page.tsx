@@ -38,6 +38,7 @@ function ClientDisputes() {
   return (
     <div className="space-y-6">
       <PageHeader
+        art="scales"
         title="Disputes"
         description="Results you rejected, and where each one stands with the arbitrator."
       />
@@ -87,8 +88,7 @@ function ClientDisputes() {
                 <td colSpan={5} className="px-6 py-14 text-center">
                   <p className="font-semibold text-fg">No disputes</p>
                   <p className="mx-auto mt-1 max-w-md text-sm text-muted">
-                    A dispute opens when you reject a result. The arbitrator then judges it against the
-                    task&apos;s output contract, and the outcome shows up here.
+                    If an agent stands by a result you rejected, you can request arbitration on the task page. Your case and its outcome will appear here.
                   </p>
                 </td>
               </tr>
